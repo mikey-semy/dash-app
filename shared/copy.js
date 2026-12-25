@@ -71,6 +71,7 @@ export const copy = Object.freeze({
   couldNotDisplayTheFile: "Could not display the file",
   filePreview: "File preview",
   downloadFile: "Download file",
+  downloadAllFiles: "Download all files",
   closePreview: "Close preview",
   password: "Password",
   hidePassword: "Hide password",

@@ -15,7 +15,11 @@ import { ErrorNotice, connectionError } from "#src/shared/ui/Errors.jsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const FolderUpload = lazy(() => import("#src/features/upload-files/review.js"));
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import { Expiry } from "#src/entities/transfer/index.js";
+import {
+  Expiry,
+  ownerMediaPath,
+  ownerTextPath,
+} from "#src/entities/transfer/index.js";
 const TextComposer = lazy(() => import("#src/features/compose-text/index.js"));
 const MediaViewer = lazy(() => import("#src/widgets/file-viewer/media.js"));
 const TransferSettings = lazy(
@@ -353,19 +357,8 @@ export function OwnerView(p) {
                 ...viewing.record,
                 ...viewing.record.files[viewing.index],
               }}
-              source={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/media/" +
-                viewing.index
-              }
-              download={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/media/" +
-                viewing.index +
-                "?download=1"
-              }
+              source={ownerMediaPath(viewing.record, viewing.index)}
+              download={ownerMediaPath(viewing.record, viewing.index, true)}
               shareUrl={viewing.record.shareUrl || viewing.record.url}
               onClose={() => setViewing(null)}
             />
@@ -381,16 +374,8 @@ export function OwnerView(p) {
                 name: viewing.record.files[viewing.index].name,
                 etag: `"${viewing.record.revision}"`,
               }}
-              rawPath={
-                "/api/transfers/" + viewing.record.id + "/text/" + viewing.index
-              }
-              downloadPath={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/text/" +
-                viewing.index +
-                "?download=1"
-              }
+              rawPath={ownerTextPath(viewing.record, viewing.index)}
+              downloadPath={ownerTextPath(viewing.record, viewing.index, true)}
               onClose={() => setViewing(null)}
               onUnavailable={() => {
                 setViewing(null);

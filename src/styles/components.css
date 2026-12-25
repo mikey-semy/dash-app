@@ -381,20 +381,23 @@ button.unavailable {
 .recipient-selection-actions {
   justify-content: flex-end;
 }
-.recipient-selection-actions form {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin: 0;
-}
 .file-selection-actions {
   display: flex;
   align-items: center;
   gap: var(--size-8);
   margin-bottom: var(--size-12);
 }
+.file-selection-actions form {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin: 0;
+}
 .file-selection-actions .select-all {
   margin: 0;
+}
+.selection-download-fields {
+  display: contents;
 }
 
 .publication-status {

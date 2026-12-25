@@ -829,6 +829,235 @@ test("short public codes migrate old links once and preserve protected alias acc
   assert.equal(db.prepare("SELECT count(*) n FROM share_aliases").get().n, 1);
   db.close();
 });
++test("owner download and selection routes serve exact bytes, ranges, revisions and zip subsets without consuming public links", async () => {
+  const { app, agent, service, store } = await setup();
+  const big = Buffer.alloc(4096, 9);
+  const id = await upload(
+    service,
+    store,
+    [
+      ["a.txt", Buffer.from("alpha")],
+      ["b.bin", big],
+    ],
+    "123456",
+  );
+  await service.tick();
+  await agent
+    .patch("/api/transfers/" + id + "/settings")
+    .set("Origin", env.PUBLIC_URL)
+    .send({ oneTime: true })
+    .expect(200);
+  const t = service.get(id),
+    rev = encodeURIComponent(revision(t)),
+    archive = store.objects.get(t.output.key);
+  for (const path of [
+    "/api/transfers/" + id + "/download",
+    "/api/transfers/" + id + "/files/0/download",
+    "/api/transfers/" + id + "/selection?indices=%5B0%5D",
+  ]) {
+    await request(app).get(path).expect(401);
+    await request(app).head(path).expect(401);
+  }
+  const head = await agent
+    .head("/api/transfers/" + id + "/download?revision=" + rev)
+    .expect(200);
+  assert.equal(head.headers["content-type"], "application/octet-stream");
+  assert.match(head.headers["content-disposition"], /^attachment;/);
+  assert.equal(head.headers["content-length"], String(archive.length));
+  assert.equal(head.headers["accept-ranges"], "bytes");
+  const ranged = await agent
+    .get("/api/transfers/" + id + "/download?revision=" + rev)
+    .set("Range", "bytes=2-5")
+    .expect(206);
+  assert.deepEqual(ranged.body, archive.subarray(2, 6));
+  assert.equal(ranged.headers["content-range"], "bytes 2-5/" + archive.length);
+  const full = await agent
+    .get("/api/transfers/" + id + "/download?revision=" + rev)
+    .expect(200);
+  assert.deepEqual(full.body, archive);
+  const memberHead = await agent
+    .head("/api/transfers/" + id + "/files/1/download?revision=" + rev)
+    .expect(200);
+  assert.equal(memberHead.headers["content-length"], String(big.length));
+  assert.match(memberHead.headers["content-disposition"], /filename="b\.bin"/);
+  const memberRange = await agent
+    .get("/api/transfers/" + id + "/files/1/download?revision=" + rev)
+    .set("Range", "bytes=10-19")
+    .expect(206);
+  assert.deepEqual(memberRange.body, big.subarray(10, 20));
+  const member = await agent
+    .get("/api/transfers/" + id + "/files/0/download?revision=" + rev)
+    .expect(200);
+  assert.equal(member.body.toString(), "alpha");
+  await agent.get("/api/transfers/" + id + "/files/9/download").expect(404);
+  await agent.get("/api/transfers/" + id + "/files/x/download").expect(404);
+  await agent
+    .get("/api/transfers/" + id + "/download?revision=stale")
+    .expect(409);
+  await agent
+    .get("/api/transfers/" + id + "/files/0/download?revision=stale")
+    .expect(409);
+  const selectionPath = (indices) =>
+    "/api/transfers/" +
+    id +
+    "/selection?indices=" +
+    encodeURIComponent(JSON.stringify(indices));
+  await agent.get(selectionPath([0, 1]) + "&revision=stale").expect(409);
+  const single = await agent.get(selectionPath([1])).expect(303);
+  assert.equal(
+    single.headers.location,
+    "/api/transfers/" + id + "/files/1/download",
+  );
+  const selectionHead = await agent.head(selectionPath([1, 0])).expect(200);
+  assert.equal(selectionHead.headers["content-type"], "application/zip");
+  const parse = (res, cb) => {
+    const chunks = [];
+    res.on("data", (chunk) => chunks.push(chunk));
+    res.on("end", () => cb(null, Buffer.concat(chunks)));
+  };
+  const selected = await agent
+    .get(selectionPath([1, 0]))
+    .buffer(true)
+    .parse(parse)
+    .expect(200);
+  assert.equal(selected.headers["content-type"], "application/zip");
+  assert.match(selected.headers["content-disposition"], /^attachment;/);
+  const zip = unzipSync(selected.body);
+  assert.deepEqual(Object.keys(zip), ["b.bin", "a.txt"]);
+  assert.deepEqual(Buffer.from(zip["b.bin"]), big);
+  assert.equal(new TextDecoder().decode(zip["a.txt"]), "alpha");
+  for (const value of [
+    undefined,
+    "not-json",
+    "[]",
+    "{}",
+    "[0,0]",
+    "[0,2]",
+    "[-1]",
+    '["0"]',
+    "[0.5]",
+  ]) {
+    const url =
+      "/api/transfers/" +
+      id +
+      "/selection" +
+      (value === undefined ? "" : "?indices=" + encodeURIComponent(value));
+    await agent.get(url).expect(400);
+  }
+  await agent
+    .post("/api/transfers/" + id + "/selection")
+    .set("Origin", env.PUBLIC_URL)
+    .send({ indices: [0] })
+    .expect(405);
+  assert.equal(service.get(id).consumed, 0);
+  const reader = request.agent(app);
+  await post(reader, "/public/" + t.token + "/unlock", {
+    password: "123456",
+  }).expect(200);
+  const pub = await reader.get("/public/" + t.token + "/download").expect(200);
+  assert.deepEqual(pub.body, archive);
+  assert.equal(service.get(id).consumed, 1);
+  const again = await agent
+    .get("/api/transfers/" + id + "/download")
+    .expect(200);
+  assert.deepEqual(again.body, archive);
+});
+
+test("owner download serves a single original file without depending on public one-time state", async () => {
+  const { app, agent, service, store } = await setup();
+  const id = await upload(service, store, [
+    ["note.txt", Buffer.from("original bytes")],
+  ]);
+  await agent
+    .patch("/api/transfers/" + id + "/settings")
+    .set("Origin", env.PUBLIC_URL)
+    .send({ oneTime: true })
+    .expect(200);
+  const t = service.get(id);
+  const owner = await agent
+    .get("/api/transfers/" + id + "/download?revision=" + revision(t))
+    .expect(200);
+  assert.equal(owner.body.toString(), "original bytes");
+  assert.match(owner.headers["content-disposition"], /filename="note.txt"/);
+  const redirect = await agent
+    .get(
+      "/api/transfers/" +
+        id +
+        "/selection?indices=" +
+        encodeURIComponent("[0]"),
+    )
+    .expect(303);
+  assert.equal(
+    redirect.headers.location,
+    "/api/transfers/" + id + "/files/0/download",
+  );
+  assert.equal(service.get(id).consumed, 0);
+  await request(app)
+    .get("/public/" + t.token + "/download")
+    .expect(200);
+  assert.equal(service.get(id).consumed, 1);
+  const after = await agent
+    .get("/api/transfers/" + id + "/files/0/download")
+    .expect(200);
+  assert.equal(after.body.toString(), "original bytes");
+});
+
+test("owner downloads reject uploading, non-parent, expired, empty and outputless transfers", async () => {
+  const { agent, db, service, store } = await setup();
+  const parentId = await upload(service, store, [
+    ["parent.txt", Buffer.from("parent")],
+  ]);
+  const child = service.append(parentId, [{ name: "child.txt", size: 3 }]);
+  await agent.head("/api/transfers/" + parentId + "/download").expect(200);
+  for (const path of [
+    "/api/transfers/" + child.id + "/download",
+    "/api/transfers/" + child.id + "/files/0/download",
+    "/api/transfers/" + child.id + "/selection?indices=%5B0%5D",
+  ]) {
+    await agent.get(path).expect(404);
+    await agent.head(path).expect(404);
+  }
+  const uploading = service.create(
+    [{ name: "pending.txt", size: 3 }],
+    3600,
+    "",
+  );
+  await agent.get("/api/transfers/" + uploading + "/download").expect(404);
+  await agent
+    .get("/api/transfers/" + uploading + "/selection?indices=%5B0%5D")
+    .expect(404);
+  const emptyId = await upload(service, store, [
+    ["gone.txt", Buffer.from("gone")],
+  ]);
+  service.removeFiles(emptyId, [0], revision(service.get(emptyId)));
+  assert.equal(service.get(emptyId).state, "empty");
+  await agent.get("/api/transfers/" + emptyId + "/download").expect(404);
+  await agent
+    .get("/api/transfers/" + emptyId + "/files/0/download")
+    .expect(404);
+  await agent
+    .get("/api/transfers/" + emptyId + "/selection?indices=%5B0%5D")
+    .expect(404);
+  db.prepare(
+    "UPDATE transfers SET state='ready', output='null' WHERE id=?",
+  ).run(emptyId);
+  await agent.get("/api/transfers/" + emptyId + "/download").expect(409);
+  await agent
+    .get("/api/transfers/" + emptyId + "/selection?indices=%5B0%5D")
+    .expect(409);
+  db.prepare("UPDATE transfers SET expires=? WHERE id=?").run(
+    Date.now() - 1,
+    parentId,
+  );
+  await agent.get("/api/transfers/" + parentId + "/download").expect(404);
+  await agent
+    .get("/api/transfers/" + parentId + "/files/0/download")
+    .expect(404);
+  await agent
+    .get("/api/transfers/" + parentId + "/selection?indices=%5B0%5D")
+    .expect(404);
+  db.close();
+});
 
 test("bulk history removal hides records and denies downloads while preserving quota until cleanup", async () => {
   const { db, service, store, app, agent } = await setup();

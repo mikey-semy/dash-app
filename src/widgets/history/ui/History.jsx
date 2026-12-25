@@ -8,7 +8,16 @@ import { copy } from "#common/copy.js";
 import { ErrorNotice } from "#src/shared/ui/Errors.jsx";
 import { Disclosure } from "#src/shared/ui/Disclosure.jsx";
 import { Icon, DeleteButton } from "#src/shared/ui/Icons.jsx";
-import { Expiry, FileList } from "#src/entities/transfer/index.js";
+import {
+  DownloadAllLink,
+  DownloadSelectionForm,
+  Expiry,
+  FileList,
+} from "#src/entities/transfer/index.js";
+import {
+  canDownloadTransfer,
+  ownerDownloadPaths,
+} from "#src/features/manage-transfer/downloads.js";
 import {
   TransferActions as Share,
   TransferUpdateStatus,
@@ -64,6 +73,8 @@ function HistoryItem({
     keys: t.files.map((file, index) => index),
     resetKey: signature,
   });
+  const downloadable = canDownloadTransfer(t),
+    downloads = downloadable ? ownerDownloadPaths(t) : null;
   return (
     <article ref={row} className="history-item">
       <div className="history-row">
@@ -204,6 +215,13 @@ function HistoryItem({
                   onChange={toggleAll}
                 />
               </label>
+              <DownloadAllLink href={downloads?.all} disabled={!downloadable} />
+              <DownloadSelectionForm
+                action={downloads?.selection}
+                indices={[...selection]}
+                revision={downloads?.revision}
+                disabled={!downloadable || !selection.size}
+              />
               <DeleteButton
                 label={copy.deleteSelectedFiles}
                 disabled={
@@ -232,6 +250,9 @@ function HistoryItem({
             }
             selection={selection}
             onToggle={toggle}
+            downloadPath={
+              downloadable ? (index) => downloads.file(index) : undefined
+            }
             onRemove={t.url ? (index) => onRemoveFiles(t, [index]) : undefined}
             confirmationKey={t.revision}
             disabled={!!busy || ["deleted", "deleting"].includes(t.state)}

@@ -3,7 +3,17 @@ import { copy } from "#common/copy.js";
 import { AnimatedDetails } from "#src/shared/ui/Disclosure.jsx";
 import EditableName from "#src/shared/ui/EditableName.jsx";
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import { FileList } from "#src/entities/transfer/index.js";
+import {
+  DownloadAllLink,
+  DownloadSelectionForm,
+  FileList,
+} from "#src/entities/transfer/index.js";
+import {
+  canDownloadTransfer,
+  ownerDownloadPaths,
+} from "#src/features/manage-transfer/downloads.js";
+import { useSelection } from "#src/shared/lib/useSelection.js";
+import { SelectionCheckbox } from "#src/shared/ui/SelectionCheckbox.jsx";
 import { bytes, date } from "#src/shared/lib/format.js";
 import {
   TransferActions as Share,
@@ -60,6 +70,12 @@ export function CurrentTransferDetails({
   useEffect(() => {
     if (uploadId) details.current.open = true;
   }, [uploadId]);
+  const { selection, toggle, toggleAll, allSelected } = useSelection({
+    keys: transfer.files.map((_, index) => index),
+    resetKey: JSON.stringify([transfer.id, transfer.revision, transfer.files]),
+  });
+  const downloadable = canDownloadTransfer(transfer),
+    downloads = downloadable ? ownerDownloadPaths(transfer) : null;
   return (
     <AnimatedDetails
       ref={details}
@@ -88,8 +104,35 @@ export function CurrentTransferDetails({
       }
     >
       <div className="transfer-information">
+        {transfer.files.length > 0 && (
+          <div className="file-selection-actions">
+            <label className="select-all">
+              <SelectionCheckbox
+                aria-label={copy.selectAllFiles}
+                checked={allSelected}
+                disabled={renaming}
+                indeterminate={
+                  selection.size > 0 && selection.size < transfer.files.length
+                }
+                onChange={toggleAll}
+              />
+            </label>
+            <DownloadAllLink href={downloads?.all} disabled={!downloadable} />
+            <DownloadSelectionForm
+              action={downloads?.selection}
+              indices={[...selection]}
+              revision={downloads?.revision}
+              disabled={!downloadable || !selection.size}
+            />
+          </div>
+        )}
         <FileList
           files={transfer.files}
+          selection={transfer.files.length > 0 ? selection : undefined}
+          onToggle={toggle}
+          downloadPath={
+            downloadable ? (index) => downloads.file(index) : undefined
+          }
           onEdit={(index) => onEdit(transfer, index)}
           editBusy={editBusy}
           onRemove={(index) => onRemoveFiles(transfer, [index])}

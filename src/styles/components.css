@@ -396,6 +396,26 @@ button.unavailable {
 .file-selection-actions .select-all {
   margin: 0;
 }
+.file-selection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-8);
+  margin-bottom: var(--size-12);
+}
+.file-selection-toolbar .file-selection-actions {
+  margin-bottom: 0;
+}
+.file-download-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--size-8);
+}
+.file-download-actions form {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
 
 .publication-status {
   position: relative;

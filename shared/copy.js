@@ -93,6 +93,7 @@ export const copy = Object.freeze({
   downloadAction: "DOWNLOAD",
   thisTransferHasNoFilesYet: "This transfer has no files yet",
   transferDetails: "Transfer details",
+  downloadAllFiles: "Download all files",
   downloadSelectedFiles: "Download selected files",
   downloadSelection: "Download selection",
   share: "Share",

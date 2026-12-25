@@ -1,7 +1,6 @@
 import { FileTableHeader } from "#src/shared/ui/FileTableHeader.jsx";
 import { useSelection } from "#src/shared/lib/useSelection.js";
 import { useHistoryOverlay } from "#src/shared/lib/useHistoryOverlay.js";
-import { IconButton } from "#src/shared/ui/IconButton.jsx";
 import { copy } from "#common/copy.js";
 import { ErrorNotice, ErrorPage } from "#src/shared/ui/Errors.jsx";
 import { AnimatedDetails } from "#src/shared/ui/Disclosure.jsx";
@@ -15,7 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Expiry, FileList } from "#src/entities/transfer/index.js";
+import {
+  DownloadSelectionForm,
+  Expiry,
+  FileList,
+} from "#src/entities/transfer/index.js";
 import { RecipientShare } from "#src/features/share-transfer/index.js";
 import { bytes, date } from "#src/shared/lib/format.js";
 const DemoView = lazy(() => import("#src/widgets/file-viewer/demo.js"));
@@ -258,25 +261,11 @@ export function Recipient({ token, api }) {
                     <>
                       {info.files.length > 1 && (
                         <div className="file-selection-actions recipient-selection-actions">
-                          <form
-                            method="get"
+                          <DownloadSelectionForm
                             action={"/public/" + token + "/selection"}
-                          >
-                            <input
-                              type="hidden"
-                              name="indices"
-                              value={JSON.stringify([...fileSelection])}
-                            />
-                            <IconButton
-                              type="submit"
-
-                              disabled={!fileSelection.size}
-                              aria-label={copy.downloadSelectedFiles}
-                              title={copy.downloadSelection}
-                            >
-                              <Icon name="download" />
-                            </IconButton>
-                          </form>
+                            indices={[...fileSelection]}
+                            disabled={!fileSelection.size}
+                          />
                         </div>
                       )}
                     </>

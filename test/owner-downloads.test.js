@@ -8,7 +8,10 @@ import { Service } from "../server/service.js";
 import { createApp } from "../server/app.js";
 import { registerDownloads } from "../server/downloads.js";
 import { FakeStore } from "./fake.js";
-import { canDownloadTransfer, ownerTransferPaths } from "#src/entities/transfer/lib/downloads.js";
+import {
+  canDownloadTransfer,
+  ownerTransferPaths,
+} from "#src/entities/transfer/lib/downloads.js";
 
 const env = {
   PUBLIC_URL: "http://localhost",
@@ -127,7 +130,11 @@ test("owner download and selection endpoints stream original files, ZIPs and val
   assert.equal(all.headers.etag, service.get(id).output.etag);
   assert.ok(all.headers["last-modified"]);
   const entries = unzipSync(all.body);
-  assert.deepEqual(Object.keys(entries), ["notes.md", "photo.png", "данные.bin"]);
+  assert.deepEqual(Object.keys(entries), [
+    "notes.md",
+    "photo.png",
+    "данные.bin",
+  ]);
   assert.deepEqual(Buffer.from(entries["данные.bin"]), large);
   const head = await agent
     .head(base + "/download")
@@ -160,7 +167,10 @@ test("owner download and selection endpoints stream original files, ZIPs and val
     .parse(binary)
     .expect(206)
     .expect("Content-Type", "application/octet-stream")
-    .expect("Content-Disposition", /attachment.*%D0%B4%D0%B0%D0%BD%D0%BD%D1%8B%D0%B5\.bin/i);
+    .expect(
+      "Content-Disposition",
+      /attachment.*%D0%B4%D0%B0%D0%BD%D0%BD%D1%8B%D0%B5\.bin/i,
+    );
   assert.deepEqual(member.body, large.subarray(1024, 2048));
   const text = await agent
     .get(base + "/files/0/download")
@@ -202,9 +212,9 @@ test("owner download and selection endpoints stream original files, ZIPs and val
     .query({ indices: JSON.stringify([1]) })
     .expect(303)
     .expect("Location", base + "/files/1/download");
-  await agent.get(base + "/selection?revision=stale&indices=%5B1%5D").expect(
-    409,
-  );
+  await agent
+    .get(base + "/selection?revision=stale&indices=%5B1%5D")
+    .expect(409);
   await agent
     .head(base + "/selection?revision=stale&indices=%5B1%5D")
     .expect(409);
@@ -221,7 +231,7 @@ test("owner download and selection endpoints stream original files, ZIPs and val
     "?indices=%5B0%2C0%5D",
     "?indices=%5B3%5D",
     "?indices=%5B-1%5D",
-    '?indices=%5B%220%22%5D',
+    "?indices=%5B%220%22%5D",
     "?indices=%5B0.5%5D",
   ])
     await agent.get(base + "/selection" + query).expect(400);
@@ -231,7 +241,9 @@ test("owner download and selection endpoints stream original files, ZIPs and val
   await agent
     .get("/api/transfers/" + uploading + "/selection?indices=%5B0%5D")
     .expect(404);
-  await agent.get("/api/transfers/" + uploading + "/files/0/download").expect(404);
+  await agent
+    .get("/api/transfers/" + uploading + "/files/0/download")
+    .expect(404);
 
   const child = service.append(
     id,
@@ -309,7 +321,9 @@ test("owner downloads leave password, expiry and one-time public policy intact",
     .parse(binary)
     .expect(200);
   assert.equal(service.get(id).consumed, 0);
-  await request(app).get(publicUrl + "/download").expect(401);
+  await request(app)
+    .get(publicUrl + "/download")
+    .expect(401);
   await request(app)
     .post(publicUrl + "/unlock")
     .set("Origin", env.PUBLIC_URL)
@@ -328,7 +342,9 @@ test("owner downloads leave password, expiry and one-time public policy intact",
     .expect(200);
   assert.equal(service.get(id).consumed, 1);
   await agent.get(base + "/download").expect(200);
-  await request(app).get(publicUrl + "/download").expect(404);
+  await request(app)
+    .get(publicUrl + "/download")
+    .expect(404);
 });
 
 test("owner download path and availability helpers stay revision and state aware", () => {
@@ -337,7 +353,10 @@ test("owner download path and availability helpers stay revision and state aware
     revision: "rev/1",
     state: "ready",
     expires: null,
-    files: [{ name: "a.txt", size: 1 }, { name: "dir/", size: 0 }],
+    files: [
+      { name: "a.txt", size: 1 },
+      { name: "dir/", size: 0 },
+    ],
   };
   const paths = ownerTransferPaths(transfer);
   assert.equal(paths.all, "/api/transfers/abc/download?revision=rev%2F1");
@@ -347,7 +366,10 @@ test("owner download path and availability helpers stay revision and state aware
   );
   assert.equal(paths.selection, "/api/transfers/abc/selection");
   assert.equal(paths.revision, "rev/1");
-  assert.equal(ownerTransferPaths({ ...transfer, revision: "" }).all, "/api/transfers/abc/download");
+  assert.equal(
+    ownerTransferPaths({ ...transfer, revision: "" }).all,
+    "/api/transfers/abc/download",
+  );
   assert.equal(canDownloadTransfer(transfer), true);
   for (const patch of [
     { state: "queued" },

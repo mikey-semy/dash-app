@@ -103,6 +103,19 @@ export function registerDownloads(
   app,
   { service, transfer, allowed, claimDownload, readText, requireOwner },
 ) {
+  const ownerTransfer = (id) => {
+    const t = service.get(id);
+    if (
+      !t ||
+      t.parent ||
+      t.state !== "ready" ||
+      (t.expires !== null && t.expires <= Date.now())
+    )
+      throw Object.assign(new Error(copy.transferUnavailable), {
+        status: 404,
+      });
+    return t;
+  };
   const download = async (req, res) => {
     const raw = req.path.startsWith("/raw/"),
       privateFile = req.path.startsWith("/api/"),
@@ -113,17 +126,7 @@ export function registerDownloads(
       return raw
         ? res.status(405).type("text/plain").send("Method Not Allowed")
         : res.sendStatus(405);
-    const t = privateFile ? service.get(req.params.id) : transfer(req);
-    if (
-      privateFile &&
-      (!t ||
-        t.parent ||
-        t.state !== "ready" ||
-        (t.expires !== null && t.expires <= Date.now()))
-    )
-      throw Object.assign(new Error(copy.transferUnavailable), {
-        status: 404,
-      });
+    const t = privateFile ? ownerTransfer(req.params.id) : transfer(req);
     if (!privateFile && !allowed(req, t))
       return raw
         ? res.status(401).type("text/plain").send(copy.transferPasswordRequired)
@@ -274,16 +277,7 @@ export function registerDownloads(
   );
   const ownerSelection = async (req, res) => {
     if (!["GET", "HEAD"].includes(req.method)) return res.sendStatus(405);
-    const t = service.get(req.params.id);
-    if (
-      !t ||
-      t.parent ||
-      t.state !== "ready" ||
-      (t.expires !== null && t.expires <= Date.now())
-    )
-      throw Object.assign(new Error(copy.transferUnavailable), {
-        status: 404,
-      });
+    const t = ownerTransfer(req.params.id);
     if (!t.output?.key)
       throw Object.assign(new Error(copy.thisTransferHasNoFilesYet), {
         status: 409,
@@ -323,10 +317,7 @@ export function registerDownloads(
   );
   app.all("/api/transfers/:id/media/:index", requireOwner, download);
   app.all(
-    [
-      "/api/transfers/:id/download",
-      "/api/transfers/:id/files/:index/download",
-    ],
+    ["/api/transfers/:id/download", "/api/transfers/:id/files/:index/download"],
     requireOwner,
     (req, res, next) => {
       req.privateDownload = true;

@@ -8,7 +8,11 @@ import { copy } from "#common/copy.js";
 import { ErrorNotice } from "#src/shared/ui/Errors.jsx";
 import { Disclosure } from "#src/shared/ui/Disclosure.jsx";
 import { Icon, DeleteButton } from "#src/shared/ui/Icons.jsx";
-import { Expiry, FileList, FileSelectionActions } from "#src/entities/transfer/index.js";
+import {
+  Expiry,
+  FileList,
+  FileSelectionActions,
+} from "#src/entities/transfer/index.js";
 import {
   canDownloadTransfer,
   ownerTransferPaths,

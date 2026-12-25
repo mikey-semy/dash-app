@@ -15,10 +15,7 @@ import { ErrorNotice, connectionError } from "#src/shared/ui/Errors.jsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const FolderUpload = lazy(() => import("#src/features/upload-files/review.js"));
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import {
-  Expiry,
-  ownerTransferPaths,
-} from "#src/entities/transfer/index.js";
+import { Expiry, ownerTransferPaths } from "#src/entities/transfer/index.js";
 const TextComposer = lazy(() => import("#src/features/compose-text/index.js"));
 const MediaViewer = lazy(() => import("#src/widgets/file-viewer/media.js"));
 const TransferSettings = lazy(

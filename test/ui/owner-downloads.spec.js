@@ -18,7 +18,11 @@ test("owner downloads all, individual and selected files in current and history 
   const text = Buffer.from("third");
   await page.locator("input[type=file]").setInputFiles([
     { name: "notes.md", mimeType: "text/markdown", buffer: notes },
-    { name: "binary.bin", mimeType: "application/octet-stream", buffer: binary },
+    {
+      name: "binary.bin",
+      mimeType: "application/octet-stream",
+      buffer: binary,
+    },
     { name: "third.txt", mimeType: "text/plain", buffer: text },
   ]);
   await expect(page.locator(".share-ready")).toBeVisible();
@@ -26,7 +30,9 @@ test("owner downloads all, individual and selected files in current and history 
     async () => (await (await fetch("/api/transfers")).json())[0],
   );
   const base = "/api/transfers/" + record.id;
-  await page.getByRole("button", { name: "Transfer details", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Transfer details", exact: true })
+    .click();
   const details = page.locator(".owner-details");
   await expect(
     details.getByRole("button", { name: "Preview notes.md", exact: true }),
@@ -34,7 +40,10 @@ test("owner downloads all, individual and selected files in current and history 
   await expect(
     details.getByRole("button", { name: "Preview binary.bin", exact: true }),
   ).toHaveCount(0);
-  const all = details.getByRole("link", { name: "Download all files", exact: true });
+  const all = details.getByRole("link", {
+    name: "Download all files",
+    exact: true,
+  });
   await expect(all).toHaveAttribute(
     "href",
     base + "/download?revision=" + encodeURIComponent(record.revision),
@@ -65,7 +74,9 @@ test("owner downloads all, individual and selected files in current and history 
   expect(download.suggestedFilename()).toBe("binary.bin");
   expect(await readFile(await download.path())).toEqual(binary);
 
-  await details.getByRole("checkbox", { name: "Select notes.md", exact: true }).check();
+  await details
+    .getByRole("checkbox", { name: "Select notes.md", exact: true })
+    .check();
   const selected = details.getByRole("button", {
     name: "Download selected files",
     exact: true,
@@ -77,7 +88,9 @@ test("owner downloads all, individual and selected files in current and history 
   expect(download.suggestedFilename()).toBe("notes.md");
   expect(await readFile(await download.path())).toEqual(notes);
 
-  await details.getByRole("checkbox", { name: "Select binary.bin", exact: true }).check();
+  await details
+    .getByRole("checkbox", { name: "Select binary.bin", exact: true })
+    .check();
   pending = page.waitForEvent("download");
   await selected.click();
   download = await pending;
@@ -107,11 +120,15 @@ test("owner downloads all, individual and selected files in current and history 
     info.getByRole("checkbox", { name: "Select all files", exact: true }),
   ).toBeVisible();
   pending = page.waitForEvent("download");
-  await info.getByRole("link", { name: "Download third.txt", exact: true }).click();
+  await info
+    .getByRole("link", { name: "Download third.txt", exact: true })
+    .click();
   download = await pending;
   expect(download.suggestedFilename()).toBe("third.txt");
   expect(await readFile(await download.path())).toEqual(text);
-  await info.getByRole("checkbox", { name: "Select third.txt", exact: true }).check();
+  await info
+    .getByRole("checkbox", { name: "Select third.txt", exact: true })
+    .check();
   pending = page.waitForEvent("download");
   await info
     .getByRole("button", { name: "Download selected files", exact: true })
@@ -119,14 +136,18 @@ test("owner downloads all, individual and selected files in current and history 
   download = await pending;
   expect(download.suggestedFilename()).toBe("third.txt");
   expect(await readFile(await download.path())).toEqual(text);
-  await info.getByRole("checkbox", { name: "Select notes.md", exact: true }).check();
+  await info
+    .getByRole("checkbox", { name: "Select notes.md", exact: true })
+    .check();
   pending = page.waitForEvent("download");
   await info
     .getByRole("button", { name: "Download selected files", exact: true })
     .click();
   download = await pending;
   entries = unzipSync(await readFile(await download.path()));
-  expect(Object.keys(entries)).toEqual(["notes.md", "third.txt"]);
+  expect(Object.keys(entries)).toEqual(["third.txt", "notes.md"]);
+  expect(Buffer.from(entries["third.txt"])).toEqual(text);
+  expect(Buffer.from(entries["notes.md"])).toEqual(notes);
   expect(new URL(page.url()).pathname).toBe("/history");
 });
 
@@ -185,12 +206,18 @@ test("owner downloads stay hidden while pending and file selection resets on rev
   await page.goto("/history");
   const ready = page.locator(".history-item", { hasText: "Ready transfer" });
   await ready.locator(".history-toggle").click();
-  const all = ready.getByRole("link", { name: "Download all files", exact: true });
+  const all = ready.getByRole("link", {
+    name: "Download all files",
+    exact: true,
+  });
   await expect(all).toHaveAttribute(
     "href",
     "/api/transfers/ready-one/download?revision=r1",
   );
-  const file = ready.getByRole("checkbox", { name: "Select a.txt", exact: true });
+  const file = ready.getByRole("checkbox", {
+    name: "Select a.txt",
+    exact: true,
+  });
   await file.check();
   await expect(
     ready.getByRole("button", { name: "Download selected files", exact: true }),
@@ -210,11 +237,12 @@ test("owner downloads stay hidden while pending and file selection resets on rev
     await expect(
       item.getByRole("link", { name: "Download all files", exact: true }),
     ).toHaveCount(0);
+    await expect(item.getByRole("link", { name: /^Download / })).toHaveCount(0);
     await expect(
-      item.getByRole("link", { name: /^Download / }),
-    ).toHaveCount(0);
-    await expect(
-      item.getByRole("button", { name: "Download selected files", exact: true }),
+      item.getByRole("button", {
+        name: "Download selected files",
+        exact: true,
+      }),
     ).toHaveCount(0);
   }
 });

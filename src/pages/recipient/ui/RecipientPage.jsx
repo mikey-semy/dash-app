@@ -1,7 +1,6 @@
 import { FileTableHeader } from "#src/shared/ui/FileTableHeader.jsx";
 import { useSelection } from "#src/shared/lib/useSelection.js";
 import { useHistoryOverlay } from "#src/shared/lib/useHistoryOverlay.js";
-import { IconButton } from "#src/shared/ui/IconButton.jsx";
 import { copy } from "#common/copy.js";
 import { ErrorNotice, ErrorPage } from "#src/shared/ui/Errors.jsx";
 import { AnimatedDetails } from "#src/shared/ui/Disclosure.jsx";
@@ -15,7 +14,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { Expiry, FileList } from "#src/entities/transfer/index.js";
+import {
+  Expiry,
+  FileList,
+  SelectionDownload,
+  publicTransferPaths,
+} from "#src/entities/transfer/index.js";
 import { RecipientShare } from "#src/features/share-transfer/index.js";
 import { bytes, date } from "#src/shared/lib/format.js";
 const DemoView = lazy(() => import("#src/widgets/file-viewer/demo.js"));
@@ -28,6 +32,7 @@ export function Recipient({ token, api }) {
   const [viewer, setViewer] = useHistoryOverlay(),
     [blocked, setBlocked] = useState(new Set());
   const automatic = useRef(false);
+  const paths = publicTransferPaths(token);
   const composition = JSON.stringify([
     info?.etag,
     info?.files?.map((f) => [f.name, f.size]),
@@ -222,7 +227,7 @@ export function Recipient({ token, api }) {
                     className="primary-action"
                     aria-label={copy.downloadAction}
                     title={copy.download}
-                    href={"/public/" + token + "/download"}
+                    href={paths.all}
                   >
                     <Icon name="download" />
                   </a>
@@ -258,25 +263,11 @@ export function Recipient({ token, api }) {
                     <>
                       {info.files.length > 1 && (
                         <div className="file-selection-actions recipient-selection-actions">
-                          <form
-                            method="get"
-                            action={"/public/" + token + "/selection"}
-                          >
-                            <input
-                              type="hidden"
-                              name="indices"
-                              value={JSON.stringify([...fileSelection])}
-                            />
-                            <IconButton
-                              type="submit"
-
-                              disabled={!fileSelection.size}
-                              aria-label={copy.downloadSelectedFiles}
-                              title={copy.downloadSelection}
-                            >
-                              <Icon name="download" />
-                            </IconButton>
-                          </form>
+                          <SelectionDownload
+                            action={paths.selection}
+                            indices={[...fileSelection]}
+                            disabled={!fileSelection.size}
+                          />
                         </div>
                       )}
                     </>
@@ -288,9 +279,7 @@ export function Recipient({ token, api }) {
                       info.files.length > 1 ? fileSelection : undefined
                     }
                     onToggle={toggleFile}
-                    downloadPath={(i) =>
-                      "/public/" + token + "/files/" + i + "/download"
-                    }
+                    downloadPath={paths.file}
                     files={info.files.map((file, index) => ({
                       ...file,
                       preview: file.preview && !blocked.has(index),

@@ -4,7 +4,7 @@ import { Transform } from "node:stream";
 import { ZipArchive } from "archiver";
 import { copy } from "#common/copy.js";
 import { MAX_FILES } from "#common/config.js";
-import { range, archiveName } from "./core.js";
+import { range, archiveName, revision } from "./core.js";
 import { mediaType } from "./media.js";
 import { archiveTextObject } from "./archive-text.js";
 import { fileTextCandidate, textCandidate } from "./text.js";
@@ -20,6 +20,85 @@ function exactLength(expected) {
     },
   });
 }
+function parseSelection(chosen, files) {
+  let indices;
+  try {
+    indices = typeof chosen === "string" ? JSON.parse(chosen) : chosen;
+  } catch {}
+  if (
+    !Array.isArray(indices) ||
+    !indices.length ||
+    indices.length > MAX_FILES ||
+    new Set(indices).size !== indices.length ||
+    indices.some((i) => !Number.isInteger(i) || !files[i])
+  )
+    return null;
+  return indices;
+}
+async function streamSelection(
+  req,
+  res,
+  { service, t, indices, name, claim, redirect },
+) {
+  if (req.method === "HEAD") return res.type("application/zip").end();
+  if (indices.length === 1) return res.redirect(303, redirect(indices[0]));
+  claim?.();
+  const zip = new ZipArchive({ store: true, forceZip64: true });
+  let body;
+  const close = () => {
+    body?.destroy();
+    zip.destroy();
+  };
+  res.once("close", close);
+  res.attachment(name).type("application/zip");
+  const sending = pipeline(zip, res);
+  sending.catch(() => {});
+  try {
+    for (const index of indices) {
+      const object =
+        t.files.length > 1
+          ? await archiveTextObject(service.store, t, index)
+          : await service.store.get(t.output.key);
+      const original = object.Body;
+      const checked = exactLength(t.files[index].size);
+      body = checked;
+      original.once("error", (error) => checked.destroy(error));
+      checked.once("close", () => original.destroy());
+      original.pipe(checked);
+      zip.append(body, { name: t.files[index].name });
+      await new Promise((resolve, reject) => {
+        const cancelled = () => {
+          cleanup();
+          reject(new Error("Cancelled"));
+        };
+        const cleanup = () => res.off("close", cancelled);
+        body.once("end", () => {
+          cleanup();
+          resolve();
+        });
+        body.once("error", (error) => {
+          cleanup();
+          reject(error);
+        });
+        res.once("close", cancelled);
+      });
+    }
+    await zip.finalize();
+    await sending;
+  } catch {
+    close();
+    res.destroy();
+  } finally {
+    res.off("close", close);
+  }
+}
+function revisionMatches(req, t) {
+  const expected = req.query.revision;
+  return (
+    expected === undefined ||
+    (typeof expected === "string" && expected === revision(t))
+  );
+}
 export function registerDownloads(
   app,
   { service, transfer, allowed, claimDownload, readText, requireOwner },
@@ -29,7 +108,7 @@ export function registerDownloads(
       privateFile = req.path.startsWith("/api/"),
       preview =
         req.path.startsWith("/preview/") ||
-        (privateFile && req.query.download !== "1");
+        (privateFile && !req.privateDownload && req.query.download !== "1");
     if (!["GET", "HEAD"].includes(req.method))
       return raw
         ? res.status(405).type("text/plain").send("Method Not Allowed")
@@ -66,6 +145,8 @@ export function registerDownloads(
         !t.files[index])
     )
       throw Object.assign(new Error(copy.fileNotFound), { status: 404 });
+    if (req.privateDownload && !revisionMatches(req, t))
+      throw Object.assign(new Error(copy.transferChanged), { status: 409 });
     if (
       preview &&
       ((index === undefined && t.files.length !== 1) ||
@@ -178,77 +259,57 @@ export function registerDownloads(
       if (!allowed(req, t)) return res.sendStatus(401);
       const chosen =
         req.method === "POST" ? req.body?.indices : req.query.indices;
-      let indices;
-      try {
-        indices = typeof chosen === "string" ? JSON.parse(chosen) : chosen;
-      } catch {}
-      if (
-        !Array.isArray(indices) ||
-        !indices.length ||
-        indices.length > MAX_FILES ||
-        new Set(indices).size !== indices.length ||
-        indices.some((i) => !Number.isInteger(i) || !t.files[i])
-      )
-        return res.sendStatus(400);
-      if (req.method === "HEAD") return res.type("application/zip").end();
-      if (indices.length === 1)
-        return res.redirect(
-          303,
-          "/public/" + req.params.token + "/files/" + indices[0] + "/download",
-        );
-      claimDownload(t, res);
-      const zip = new ZipArchive({ store: true, forceZip64: true });
-      let body;
-      const close = () => {
-        body?.destroy();
-        zip.destroy();
-      };
-      res.once("close", close);
-      res
-        .attachment(t.output.name || archiveName(t.created))
-        .type("application/zip");
-      const sending = pipeline(zip, res);
-      sending.catch(() => {});
-      try {
-        for (const index of indices) {
-          const object =
-            t.files.length > 1
-              ? await archiveTextObject(service.store, t, index)
-              : await service.store.get(t.output.key);
-          const original = object.Body;
-          const checked = exactLength(t.files[index].size);
-          body = checked;
-          original.once("error", (error) => checked.destroy(error));
-          checked.once("close", () => original.destroy());
-          original.pipe(checked);
-          zip.append(body, { name: t.files[index].name });
-          await new Promise((resolve, reject) => {
-            const cancelled = () => {
-              cleanup();
-              reject(new Error("Cancelled"));
-            };
-            const cleanup = () => res.off("close", cancelled);
-            body.once("end", () => {
-              cleanup();
-              resolve();
-            });
-            body.once("error", (error) => {
-              cleanup();
-              reject(error);
-            });
-            res.once("close", cancelled);
-          });
-        }
-        await zip.finalize();
-        await sending;
-      } catch {
-        close();
-        res.destroy();
-      } finally {
-        res.off("close", close);
-      }
+      const indices = parseSelection(chosen, t.files);
+      if (!indices) return res.sendStatus(400);
+      await streamSelection(req, res, {
+        service,
+        t,
+        indices,
+        name: t.output.name || archiveName(t.created),
+        claim: () => claimDownload(t, res),
+        redirect: (index) =>
+          "/public/" + req.params.token + "/files/" + index + "/download",
+      });
     },
   );
+  const ownerSelection = async (req, res) => {
+    if (!["GET", "HEAD"].includes(req.method)) return res.sendStatus(405);
+    const t = service.get(req.params.id);
+    if (
+      !t ||
+      t.parent ||
+      t.state !== "ready" ||
+      (t.expires !== null && t.expires <= Date.now())
+    )
+      throw Object.assign(new Error(copy.transferUnavailable), {
+        status: 404,
+      });
+    if (!t.output?.key)
+      throw Object.assign(new Error(copy.thisTransferHasNoFilesYet), {
+        status: 409,
+      });
+    if (!revisionMatches(req, t))
+      throw Object.assign(new Error(copy.transferChanged), { status: 409 });
+    const indices = parseSelection(req.query.indices, t.files);
+    if (!indices) return res.sendStatus(400);
+    const query =
+      typeof req.query.revision === "string" && req.query.revision
+        ? "?revision=" + encodeURIComponent(req.query.revision)
+        : "";
+    await streamSelection(req, res, {
+      service,
+      t,
+      indices,
+      name: t.output.name || archiveName(t.created),
+      redirect: (index) =>
+        "/api/transfers/" +
+        encodeURIComponent(t.id) +
+        "/files/" +
+        index +
+        "/download" +
+        query,
+    });
+  };
   app.all(
     [
       "/public/:token/download",
@@ -261,4 +322,16 @@ export function registerDownloads(
     download,
   );
   app.all("/api/transfers/:id/media/:index", requireOwner, download);
+  app.all(
+    [
+      "/api/transfers/:id/download",
+      "/api/transfers/:id/files/:index/download",
+    ],
+    requireOwner,
+    (req, res, next) => {
+      req.privateDownload = true;
+      return download(req, res, next);
+    },
+  );
+  app.all("/api/transfers/:id/selection", requireOwner, ownerSelection);
 }

@@ -8,8 +8,15 @@ import { copy } from "#common/copy.js";
 import { ErrorNotice } from "#src/shared/ui/Errors.jsx";
 import { Disclosure } from "#src/shared/ui/Disclosure.jsx";
 import { Icon, DeleteButton } from "#src/shared/ui/Icons.jsx";
-import { Expiry, FileList } from "#src/entities/transfer/index.js";
 import {
+  Expiry,
+  FileList,
+  canDownloadTransfer,
+  fileSelectionResetKey,
+  ownerDownloadPath,
+} from "#src/entities/transfer/index.js";
+import {
+  FileSelectionToolbar,
   TransferActions as Share,
   TransferUpdateStatus,
 } from "#src/features/manage-transfer/actions.js";
@@ -58,8 +65,9 @@ function HistoryItem({
   highlight,
 }) {
   const row = useRef();
-  const signature = JSON.stringify([t.revision, t.files]),
-    busy = renaming;
+  const signature = fileSelectionResetKey(t),
+    busy = renaming,
+    downloadReady = canDownloadTransfer(t);
   const { selection, toggle, toggleAll, clear, allSelected } = useSelection({
     keys: t.files.map((file, index) => index),
     resetKey: signature,
@@ -192,18 +200,14 @@ function HistoryItem({
             </span>
           </div>
           {t.files.length > 0 && (
-            <div className="file-selection-actions">
-              <label className="select-all">
-                <SelectionCheckbox
-                  aria-label={copy.selectAllFiles}
-                  checked={allSelected}
-                  disabled={!!busy || ["deleted", "deleting"].includes(t.state)}
-                  indeterminate={
-                    selection.size > 0 && selection.size < t.files.length
-                  }
-                  onChange={toggleAll}
-                />
-              </label>
+            <FileSelectionToolbar
+              transfer={t}
+              files={t.files}
+              selection={selection}
+              allSelected={allSelected}
+              onToggleAll={toggleAll}
+              disabled={!!busy || ["deleted", "deleting"].includes(t.state)}
+            >
               <DeleteButton
                 label={copy.deleteSelectedFiles}
                 disabled={
@@ -216,7 +220,7 @@ function HistoryItem({
                   if (await onRemoveFiles(t, [...selection])) clear();
                 }}
               />
-            </div>
+            </FileSelectionToolbar>
           )}
           <FileList
             files={t.files}
@@ -232,6 +236,9 @@ function HistoryItem({
             }
             selection={selection}
             onToggle={toggle}
+            downloadPath={
+              downloadReady ? (index) => ownerDownloadPath(t, index) : undefined
+            }
             onRemove={t.url ? (index) => onRemoveFiles(t, [index]) : undefined}
             confirmationKey={t.revision}
             disabled={!!busy || ["deleted", "deleting"].includes(t.state)}

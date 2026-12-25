@@ -4,7 +4,7 @@ import { Transform } from "node:stream";
 import { ZipArchive } from "archiver";
 import { copy } from "#common/copy.js";
 import { MAX_FILES } from "#common/config.js";
-import { range, archiveName } from "./core.js";
+import { range, archiveName, revision } from "./core.js";
 import { mediaType } from "./media.js";
 import { archiveTextObject } from "./archive-text.js";
 import { fileTextCandidate, textCandidate } from "./text.js";
@@ -20,31 +20,55 @@ function exactLength(expected) {
     },
   });
 }
+function parseSelection(chosen, files) {
+  let indices;
+  try {
+    indices = typeof chosen === "string" ? JSON.parse(chosen) : chosen;
+  } catch {}
+  if (
+    !Array.isArray(indices) ||
+    !indices.length ||
+    indices.length > MAX_FILES ||
+    new Set(indices).size !== indices.length ||
+    indices.some((i) => !Number.isInteger(i) || !files[i])
+  )
+    return null;
+  return indices;
+}
 export function registerDownloads(
   app,
   { service, transfer, allowed, claimDownload, readText, requireOwner },
 ) {
-  const download = async (req, res) => {
-    const raw = req.path.startsWith("/raw/"),
-      privateFile = req.path.startsWith("/api/"),
-      preview =
-        req.path.startsWith("/preview/") ||
-        (privateFile && req.query.download !== "1");
-    if (!["GET", "HEAD"].includes(req.method))
-      return raw
-        ? res.status(405).type("text/plain").send("Method Not Allowed")
-        : res.sendStatus(405);
-    const t = privateFile ? service.get(req.params.id) : transfer(req);
+  const ownerTransfer = (req) => {
+    const t = service.get(req.params.id);
     if (
-      privateFile &&
-      (!t ||
-        t.parent ||
-        t.state !== "ready" ||
-        (t.expires !== null && t.expires <= Date.now()))
+      !t ||
+      t.parent ||
+      t.state !== "ready" ||
+      (t.expires !== null && t.expires <= Date.now())
     )
       throw Object.assign(new Error(copy.transferUnavailable), {
         status: 404,
       });
+    return t;
+  };
+  const checkRevision = (req, t, message = copy.transferChanged) => {
+    if (req.query.revision !== undefined && req.query.revision !== revision(t))
+      throw Object.assign(new Error(message), { status: 409 });
+  };
+  const download = async (req, res, ownerDownload = false) => {
+    const owner = ownerDownload === true;
+    const raw = req.path.startsWith("/raw/"),
+      privateFile = req.path.startsWith("/api/"),
+      preview =
+        req.path.startsWith("/preview/") ||
+        (privateFile && !owner && req.query.download !== "1");
+    if (!["GET", "HEAD"].includes(req.method))
+      return raw
+        ? res.status(405).type("text/plain").send("Method Not Allowed")
+        : res.sendStatus(405);
+    const t = privateFile ? ownerTransfer(req) : transfer(req);
+    if (owner) checkRevision(req, t);
     if (!privateFile && !allowed(req, t))
       return raw
         ? res.status(401).type("text/plain").send(copy.transferPasswordRequired)
@@ -168,86 +192,102 @@ export function registerDownloads(
       res.destroy();
     }
   };
+  const selection = async (req, res, owner) => {
+    if (
+      !["GET", "POST", "HEAD"].includes(req.method) ||
+      (owner && req.method === "POST")
+    )
+      return res.sendStatus(405);
+    let t;
+    if (owner) {
+      t = ownerTransfer(req);
+      checkRevision(req, t, copy.fileSelectionStale);
+      if (!t.output?.key)
+        return res.status(409).json({ error: copy.thisTransferHasNoFilesYet });
+    } else {
+      t = transfer(req);
+      if (!allowed(req, t)) return res.sendStatus(401);
+    }
+    const chosen =
+      req.method === "POST" ? req.body?.indices : req.query.indices;
+    const indices = parseSelection(chosen, t.files);
+    if (!indices)
+      return owner
+        ? res.status(400).json({ error: copy.invalidFileSelection })
+        : res.sendStatus(400);
+    if (req.method === "HEAD") return res.type("application/zip").end();
+    if (indices.length === 1)
+      return res.redirect(
+        303,
+        (owner
+          ? "/api/transfers/" + encodeURIComponent(t.id)
+          : "/public/" + req.params.token) +
+          "/files/" +
+          indices[0] +
+          "/download" +
+          (owner && req.query.revision !== undefined
+            ? "?revision=" + encodeURIComponent(req.query.revision)
+            : ""),
+      );
+    if (!owner) claimDownload(t, res);
+    const zip = new ZipArchive({ store: true, forceZip64: true });
+    let body;
+    const close = () => {
+      body?.destroy();
+      zip.destroy();
+    };
+    res.once("close", close);
+    res
+      .attachment(t.output.name || archiveName(t.created))
+      .type("application/zip");
+    const sending = pipeline(zip, res);
+    sending.catch(() => {});
+    try {
+      for (const index of indices) {
+        const object =
+          t.files.length > 1
+            ? await archiveTextObject(service.store, t, index)
+            : await service.store.get(t.output.key);
+        const original = object.Body;
+        const checked = exactLength(t.files[index].size);
+        body = checked;
+        original.once("error", (error) => checked.destroy(error));
+        checked.once("close", () => original.destroy());
+        original.pipe(checked);
+        zip.append(body, { name: t.files[index].name });
+        await new Promise((resolve, reject) => {
+          const cancelled = () => {
+            cleanup();
+            reject(new Error("Cancelled"));
+          };
+          const cleanup = () => res.off("close", cancelled);
+          body.once("end", () => {
+            cleanup();
+            resolve();
+          });
+          body.once("error", (error) => {
+            cleanup();
+            reject(error);
+          });
+          res.once("close", cancelled);
+        });
+      }
+      await zip.finalize();
+      await sending;
+    } catch {
+      close();
+      res.destroy();
+    } finally {
+      res.off("close", close);
+    }
+  };
   app.all(
     "/public/:token/selection",
     express.urlencoded({ extended: false, limit: "2kb" }),
-    async (req, res) => {
-      if (!["GET", "POST", "HEAD"].includes(req.method))
-        return res.sendStatus(405);
-      const t = transfer(req);
-      if (!allowed(req, t)) return res.sendStatus(401);
-      const chosen =
-        req.method === "POST" ? req.body?.indices : req.query.indices;
-      let indices;
-      try {
-        indices = typeof chosen === "string" ? JSON.parse(chosen) : chosen;
-      } catch {}
-      if (
-        !Array.isArray(indices) ||
-        !indices.length ||
-        indices.length > MAX_FILES ||
-        new Set(indices).size !== indices.length ||
-        indices.some((i) => !Number.isInteger(i) || !t.files[i])
-      )
-        return res.sendStatus(400);
-      if (req.method === "HEAD") return res.type("application/zip").end();
-      if (indices.length === 1)
-        return res.redirect(
-          303,
-          "/public/" + req.params.token + "/files/" + indices[0] + "/download",
-        );
-      claimDownload(t, res);
-      const zip = new ZipArchive({ store: true, forceZip64: true });
-      let body;
-      const close = () => {
-        body?.destroy();
-        zip.destroy();
-      };
-      res.once("close", close);
-      res
-        .attachment(t.output.name || archiveName(t.created))
-        .type("application/zip");
-      const sending = pipeline(zip, res);
-      sending.catch(() => {});
-      try {
-        for (const index of indices) {
-          const object =
-            t.files.length > 1
-              ? await archiveTextObject(service.store, t, index)
-              : await service.store.get(t.output.key);
-          const original = object.Body;
-          const checked = exactLength(t.files[index].size);
-          body = checked;
-          original.once("error", (error) => checked.destroy(error));
-          checked.once("close", () => original.destroy());
-          original.pipe(checked);
-          zip.append(body, { name: t.files[index].name });
-          await new Promise((resolve, reject) => {
-            const cancelled = () => {
-              cleanup();
-              reject(new Error("Cancelled"));
-            };
-            const cleanup = () => res.off("close", cancelled);
-            body.once("end", () => {
-              cleanup();
-              resolve();
-            });
-            body.once("error", (error) => {
-              cleanup();
-              reject(error);
-            });
-            res.once("close", cancelled);
-          });
-        }
-        await zip.finalize();
-        await sending;
-      } catch {
-        close();
-        res.destroy();
-      } finally {
-        res.off("close", close);
-      }
-    },
+    (req, res) => selection(req, res, false),
+  );
+  app.all("/api/transfers/:id/selection", requireOwner, (req, res) =>
+    selection(req, res, true),
   );
   app.all(
     [
@@ -258,7 +298,17 @@ export function registerDownloads(
       "/preview/:token",
       "/preview/:token/:index",
     ],
-    download,
+    (req, res) => download(req, res),
   );
-  app.all("/api/transfers/:id/media/:index", requireOwner, download);
+  app.all("/api/transfers/:id/download", requireOwner, (req, res) =>
+    download(req, res, true),
+  );
+  app.all(
+    "/api/transfers/:id/files/:index/download",
+    requireOwner,
+    (req, res) => download(req, res, true),
+  );
+  app.all("/api/transfers/:id/media/:index", requireOwner, (req, res) =>
+    download(req, res),
+  );
 }

@@ -15,7 +15,7 @@ import { ErrorNotice, connectionError } from "#src/shared/ui/Errors.jsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const FolderUpload = lazy(() => import("#src/features/upload-files/review.js"));
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import { Expiry } from "#src/entities/transfer/index.js";
+import { Expiry, ownerTransferPaths } from "#src/entities/transfer/index.js";
 const TextComposer = lazy(() => import("#src/features/compose-text/index.js"));
 const MediaViewer = lazy(() => import("#src/widgets/file-viewer/media.js"));
 const TransferSettings = lazy(
@@ -167,6 +167,7 @@ export function OwnerView(p) {
       onSelectFiles={() => input.current.click()}
     />
   );
+  const viewingPaths = viewing ? ownerTransferPaths(viewing.record) : null;
   return (
     <main {...dropHandlers} className={p.drag ? "owner dragging" : "owner"}>
       <DropZones
@@ -353,19 +354,8 @@ export function OwnerView(p) {
                 ...viewing.record,
                 ...viewing.record.files[viewing.index],
               }}
-              source={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/media/" +
-                viewing.index
-              }
-              download={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/media/" +
-                viewing.index +
-                "?download=1"
-              }
+              source={viewingPaths.media(viewing.index)}
+              download={viewingPaths.mediaDownload(viewing.index)}
               shareUrl={viewing.record.shareUrl || viewing.record.url}
               onClose={() => setViewing(null)}
             />
@@ -381,16 +371,8 @@ export function OwnerView(p) {
                 name: viewing.record.files[viewing.index].name,
                 etag: `"${viewing.record.revision}"`,
               }}
-              rawPath={
-                "/api/transfers/" + viewing.record.id + "/text/" + viewing.index
-              }
-              downloadPath={
-                "/api/transfers/" +
-                viewing.record.id +
-                "/text/" +
-                viewing.index +
-                "?download=1"
-              }
+              rawPath={viewingPaths.text(viewing.index)}
+              downloadPath={viewingPaths.textDownload(viewing.index)}
               onClose={() => setViewing(null)}
               onUnavailable={() => {
                 setViewing(null);

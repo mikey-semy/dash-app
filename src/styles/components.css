@@ -96,6 +96,7 @@
   white-space: nowrap;
 }
 .history-information .files > li > :first-child,
+.owner-details .transfer-information .files > li > :first-child,
 .recipient .transfer-information .files > li > :first-child {
   margin-inline-start: var(--file-list-detail-indent);
 }
@@ -224,6 +225,49 @@
 }
 .files:not(:has(.icon-button)) .file-actions {
   display: none;
+}
+/* File tables share fixed size and action columns across owner and public lists. */
+.recipient .transfer-information .files li,
+.owner-details .transfer-information .files li,
+.history-information .files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--table-size-width) var(
+      --table-actions-width
+    );
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+}
+.recipient .transfer-information .files li > :first-child,
+.owner-details .transfer-information .files li > :first-child,
+.history-information .files li > :first-child {
+  padding: var(--size-10) var(--size-12) var(--size-10) 0;
+  align-content: center;
+}
+.recipient .transfer-information .file-size,
+.owner-details .transfer-information .file-size,
+.history-information .files .file-size {
+  border-left: var(--size-1) solid var(--color-divider);
+  padding: var(--size-10) var(--size-12);
+  align-content: center;
+}
+/* Owner file actions fit four controls on desktop and one popover trigger compactly. */
+.owner-details .transfer-information .files {
+  --table-actions-width: var(--history-actions-width);
+}
+.owner-details .transfer-information .files .file-actions,
+.history-page .history-information .files .file-actions {
+  min-width: 0;
+}
+@media (--compact-table) {
+  .owner-details .transfer-information .files {
+    --table-actions-width: var(--size-64);
+    --table-size-width: var(--size-56);
+  }
+  .owner-details .transfer-information .file-size,
+  .history-information .files .file-size {
+    padding-inline: var(--size-2);
+  }
 }
 .error-notice {
   position: fixed;
@@ -381,7 +425,7 @@ button.unavailable {
 .recipient-selection-actions {
   justify-content: flex-end;
 }
-.recipient-selection-actions form {
+.file-selection-actions form {
   display: flex;
   align-items: center;
   flex-shrink: 0;

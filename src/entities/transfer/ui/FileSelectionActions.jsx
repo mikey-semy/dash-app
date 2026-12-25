@@ -17,6 +17,27 @@ export function FileSelectionActions({
   selectionRevision,
   downloadDisabled = false,
 }) {
+  const aggregateDownload =
+    selection.size > 0
+      ? selectionAction && (
+          <DownloadSelectionForm
+            action={selectionAction}
+            indices={[...selection]}
+            revision={selectionRevision}
+            label={copy.downloadSelectedFiles}
+            title={copy.downloadSelectedFiles}
+          />
+        )
+      : downloadAllPath && (
+          <a
+            className="icon-button"
+            href={downloadAllPath}
+            aria-label={copy.downloadAllFiles}
+            title={copy.downloadAllFiles}
+          >
+            <Icon name="download" />
+          </a>
+        );
   return (
     <div className="file-selection-actions">
       {onToggleAll && (
@@ -30,24 +51,7 @@ export function FileSelectionActions({
           />
         </label>
       )}
-      {downloadAllPath && (
-        <a
-          className="icon-button"
-          href={downloadAllPath}
-          aria-label={copy.downloadAllFiles}
-          title={copy.downloadAllFiles}
-        >
-          <Icon name="download" />
-        </a>
-      )}
-      {selectionAction && (
-        <DownloadSelectionForm
-          action={selectionAction}
-          indices={[...selection]}
-          revision={selectionRevision}
-          disabled={downloadDisabled || !selection.size}
-        />
-      )}
+      {!downloadDisabled && aggregateDownload}
       {onDelete && (
         <DeleteButton
           label={copy.deleteSelectedFiles}

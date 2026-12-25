@@ -141,24 +141,6 @@
   overflow-y: hidden;
   scrollbar-gutter: stable;
 }
-.recipient .transfer-information .files li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--table-size-width) var(
-      --table-actions-width
-    );
-  gap: 0;
-  padding: 0;
-  align-items: stretch;
-}
-.recipient .transfer-information .files li > :first-child {
-  padding: var(--size-10) var(--size-12) var(--size-10) 0;
-  align-content: center;
-}
-.recipient .transfer-information .file-size {
-  border-left: var(--size-1) solid var(--color-divider);
-  padding: var(--size-10) var(--size-12);
-  align-content: center;
-}
 .recipient .transfer-information .files .file-actions {
   min-width: 0;
 }

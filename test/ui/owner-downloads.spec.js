@@ -78,6 +78,14 @@ test("current details preview files and download all, selected or one file throu
     "href",
     `/api/transfers/${record.id}/download?revision=${revision}`,
   );
+  await expect(all).toHaveAttribute("title", "Download all files");
+  await expect(
+    details.getByRole("button", {
+      name: "Download selected files",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(details.locator("form")).toHaveCount(0);
   await expect(
     details.getByRole("link", {
       name: "Download binary.bin",
@@ -86,14 +94,6 @@ test("current details preview files and download all, selected or one file throu
   ).toHaveAttribute(
     "href",
     `/api/transfers/${record.id}/files/2/download?revision=${revision}`,
-  );
-  await expect(details.locator("form")).toHaveAttribute(
-    "action",
-    `/api/transfers/${record.id}/selection?revision=${revision}`,
-  );
-  await expect(details.locator('form input[name="revision"]')).toHaveAttribute(
-    "value",
-    record.revision,
   );
 
   const archive = await downloadAndRead(page, () => all.click());
@@ -116,14 +116,32 @@ test("current details preview files and download all, selected or one file throu
   await details
     .getByRole("checkbox", { name: "Select binary.bin", exact: true })
     .check();
-  const selected = await downloadAndRead(page, () =>
-    details
-      .getByRole("button", {
-        name: "Download selected files",
-        exact: true,
-      })
-      .click(),
+  await expect(
+    details.getByRole("link", { name: "Download all files", exact: true }),
+  ).toHaveCount(0);
+  const selectionForm = details.locator("form");
+  await expect(selectionForm).toHaveAttribute(
+    "action",
+    `/api/transfers/${record.id}/selection?revision=${revision}`,
   );
+  await expect(selectionForm.locator('input[name="revision"]')).toHaveAttribute(
+    "value",
+    record.revision,
+  );
+  await expect(selectionForm.locator('input[name="indices"]')).toHaveAttribute(
+    "value",
+    JSON.stringify([0, 2]),
+  );
+  const selectedButton = details.getByRole("button", {
+    name: "Download selected files",
+    exact: true,
+  });
+  await expect(selectedButton).toBeEnabled();
+  await expect(selectedButton).toHaveAttribute(
+    "title",
+    "Download selected files",
+  );
+  const selected = await downloadAndRead(page, () => selectedButton.click());
   const selectedFiles = unzipSync(selected.bytes);
   expect(Object.keys(selectedFiles)).toEqual(["notes.md", "binary.bin"]);
   expect(new TextDecoder().decode(selectedFiles["notes.md"])).toBe("# Notes");
@@ -133,14 +151,11 @@ test("current details preview files and download all, selected or one file throu
   await details
     .getByRole("checkbox", { name: "Select binary.bin", exact: true })
     .uncheck();
-  const original = await downloadAndRead(page, () =>
-    details
-      .getByRole("button", {
-        name: "Download selected files",
-        exact: true,
-      })
-      .click(),
+  await expect(selectionForm.locator('input[name="indices"]')).toHaveAttribute(
+    "value",
+    JSON.stringify([0]),
   );
+  const original = await downloadAndRead(page, () => selectedButton.click());
   expect(original.name).toBe("notes.md");
   expect(original.bytes.toString()).toBe("# Notes");
   expect(new URL(page.url()).pathname).toBe("/");
@@ -148,12 +163,14 @@ test("current details preview files and download all, selected or one file throu
   await details
     .getByRole("checkbox", { name: "Select notes.md", exact: true })
     .uncheck();
+  await expect(selectedButton).toHaveCount(0);
+  await expect(details.locator("form")).toHaveCount(0);
   await expect(
-    details.getByRole("button", {
-      name: "Download selected files",
-      exact: true,
-    }),
-  ).toBeDisabled();
+    details.getByRole("link", { name: "Download all files", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    `/api/transfers/${record.id}/download?revision=${revision}`,
+  );
 });
 
 test("expanded history downloads all, selected and individual files while keeping preview", async ({
@@ -169,9 +186,6 @@ test("expanded history downloads all, selected and individual files while keepin
   await row.locator(".history-toggle").click();
   const information = row.locator(".history-information");
   await expect(information).toBeVisible();
-  await expect(
-    information.locator('form input[name="revision"]'),
-  ).toHaveAttribute("value", record.revision);
 
   await information
     .getByRole("button", { name: "Preview notes.md", exact: true })
@@ -193,6 +207,13 @@ test("expanded history downloads all, selected and individual files while keepin
     "href",
     `/api/transfers/${record.id}/download?revision=${revision}`,
   );
+  await expect(
+    information.getByRole("button", {
+      name: "Download selected files",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(information.locator("form")).toHaveCount(0);
   const archive = await downloadAndRead(page, () => all.click());
   expect(Object.keys(unzipSync(archive.bytes))).toEqual(
     files.map((file) => file.name),
@@ -212,6 +233,25 @@ test("expanded history downloads all, selected and individual files while keepin
   await information
     .getByRole("checkbox", { name: "Select binary.bin", exact: true })
     .check();
+  await expect(
+    information.getByRole("link", {
+      name: "Download all files",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  const selectionForm = information.locator("form");
+  await expect(selectionForm).toHaveAttribute(
+    "action",
+    `/api/transfers/${record.id}/selection?revision=${revision}`,
+  );
+  await expect(selectionForm.locator('input[name="revision"]')).toHaveAttribute(
+    "value",
+    record.revision,
+  );
+  await expect(selectionForm.locator('input[name="indices"]')).toHaveAttribute(
+    "value",
+    JSON.stringify([1, 2]),
+  );
   const selected = await downloadAndRead(page, () =>
     information
       .getByRole("button", {
@@ -268,23 +308,44 @@ test("current and history selections reset on revision and hide downloads for pe
   });
   await file.check();
   await expect(
-    details.getByRole("link", { name: "Download all files", exact: true }),
-  ).toHaveAttribute(
-    "href",
-    "/api/transfers/owner-selection/download?revision=r1",
+    details.getByRole("button", {
+      name: "Download selected files",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(details.locator("form")).toHaveAttribute(
+    "action",
+    "/api/transfers/owner-selection/selection?revision=r1",
+  );
+  await expect(details.locator('form input[name="revision"]')).toHaveAttribute(
+    "value",
+    "r1",
   );
   record = { ...record, revision: "r2" };
   await expect(file).not.toBeChecked({ timeout: 10000 });
+  await expect(
+    details.getByRole("button", {
+      name: "Download selected files",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(details.locator("form")).toHaveCount(0);
   await expect(
     details.getByRole("link", { name: "Download all files", exact: true }),
   ).toHaveAttribute(
     "href",
     "/api/transfers/owner-selection/download?revision=r2",
   );
+  await file.check();
+  await expect(details.locator("form")).toHaveAttribute(
+    "action",
+    "/api/transfers/owner-selection/selection?revision=r2",
+  );
   await expect(details.locator('form input[name="revision"]')).toHaveAttribute(
     "value",
     "r2",
   );
+  await file.uncheck();
 
   await page.unroute("**/api/transfers");
   await page.route("**/api/transfers", (route) =>

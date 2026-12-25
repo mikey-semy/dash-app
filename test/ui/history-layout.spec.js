@@ -72,7 +72,7 @@ test("history header order, aligned file actions and individual removals preserv
   expect(await item.locator(".history-row time").count()).toBe(0);
   await item.locator(".history-toggle").click();
   const selectAll = await item
-      .locator(".file-selection-actions input")
+      .locator(".file-selection-actions .select-all input[type=checkbox]")
       .boundingBox(),
     bulk = await item
       .getByRole("button", { name: "Delete selected files", exact: true })

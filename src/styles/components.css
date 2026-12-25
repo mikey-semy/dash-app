@@ -381,7 +381,7 @@ button.unavailable {
 .recipient-selection-actions {
   justify-content: flex-end;
 }
-.recipient-selection-actions form {
+.file-selection-actions form {
   display: flex;
   align-items: center;
   flex-shrink: 0;

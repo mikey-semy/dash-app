@@ -100,7 +100,12 @@ export function FileList({
                   <Icon name="edit" />
                 </IconButton>
               )}
-              {downloadPath && !f.name.endsWith("/") && (
+              {downloadPath &&
+                !f.name.endsWith("/") &&
+                !f.directory &&
+                !disabled &&
+                !f.pending &&
+                !f.contentPending && (
                 <a
                   className="icon-button"
                   href={downloadPath(i)}

@@ -8,7 +8,13 @@ import { copy } from "#common/copy.js";
 import { ErrorNotice } from "#src/shared/ui/Errors.jsx";
 import { Disclosure } from "#src/shared/ui/Disclosure.jsx";
 import { Icon, DeleteButton } from "#src/shared/ui/Icons.jsx";
-import { Expiry, FileList } from "#src/entities/transfer/index.js";
+import {
+  downloadAvailable,
+  Expiry,
+  FileList,
+  FileSelectionActions,
+  ownerTransferPaths,
+} from "#src/entities/transfer/index.js";
 import {
   TransferActions as Share,
   TransferUpdateStatus,
@@ -64,6 +70,8 @@ function HistoryItem({
     keys: t.files.map((file, index) => index),
     resetKey: signature,
   });
+  const downloads =
+    !busy && downloadAvailable(t) ? ownerTransferPaths(t) : null;
   return (
     <article ref={row} className="history-item">
       <div className="history-row">
@@ -192,34 +200,29 @@ function HistoryItem({
             </span>
           </div>
           {t.files.length > 0 && (
-            <div className="file-selection-actions">
-              <label className="select-all">
-                <SelectionCheckbox
-                  aria-label={copy.selectAllFiles}
-                  checked={allSelected}
-                  disabled={!!busy || ["deleted", "deleting"].includes(t.state)}
-                  indeterminate={
-                    selection.size > 0 && selection.size < t.files.length
-                  }
-                  onChange={toggleAll}
-                />
-              </label>
-              <DeleteButton
-                label={copy.deleteSelectedFiles}
-                disabled={
-                  !!busy ||
-                  !selection.size ||
-                  ["deleted", "deleting"].includes(t.state)
-                }
-                confirmationKey={JSON.stringify([t.revision, ...selection])}
-                onDelete={async () => {
-                  if (await onRemoveFiles(t, [...selection])) clear();
-                }}
-              />
-            </div>
+            <FileSelectionActions
+              filesCount={t.files.length}
+              selection={selection}
+              allSelected={allSelected}
+              onToggleAll={toggleAll}
+              selectDisabled={
+                !!busy || ["deleted", "deleting"].includes(t.state)
+              }
+              deleteDisabled={
+                !!busy || ["deleted", "deleting"].includes(t.state)
+              }
+              confirmationKey={JSON.stringify([t.revision, ...selection])}
+              onDelete={async () => {
+                if (await onRemoveFiles(t, [...selection])) clear();
+              }}
+              downloadAllPath={downloads?.all}
+              selectionAction={downloads?.selection}
+              downloadDisabled={!!busy}
+            />
           )}
           <FileList
             files={t.files}
+            downloadPath={downloads?.file}
             onEdit={t.url && onEdit ? (index) => onEdit(t, index) : undefined}
             highlight={highlight}
             onRename={

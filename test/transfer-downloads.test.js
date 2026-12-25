@@ -24,10 +24,15 @@ test("owner download paths are private, revision-aware and never use the public 
     paths.selection,
     "/api/transfers/transfer%2Fid/selection?revision=rev%2B%2F%3D",
   );
+  assert.equal(paths.revision, "rev+/=");
   const withoutRevision = ownerTransferPaths({ id: "plain" });
   assert.equal(withoutRevision.all, "/api/transfers/plain/download");
-  assert.equal(withoutRevision.file(0), "/api/transfers/plain/files/0/download");
+  assert.equal(
+    withoutRevision.file(0),
+    "/api/transfers/plain/files/0/download",
+  );
   assert.equal(withoutRevision.selection, "/api/transfers/plain/selection");
+  assert.equal(withoutRevision.revision, undefined);
   assert.ok(!paths.all.includes("Abc123"));
 });
 
@@ -59,5 +64,8 @@ test("downloads require a ready unexpired non-empty transfer without pending cha
   ])
     assert.equal(downloadAvailable(transfer, now), false);
   assert.equal(downloadAvailable({ ...ready, expires: now + 1 }, now), true);
-  assert.equal(downloadAvailable({ ...ready, appendState: "failed" }, now), true);
+  assert.equal(
+    downloadAvailable({ ...ready, appendState: "failed" }, now),
+    true,
+  );
 });

@@ -5,6 +5,7 @@ import { Icon } from "#src/shared/ui/Icons.jsx";
 export function DownloadSelectionForm({
   action,
   indices,
+  revision,
   disabled = false,
   label = copy.downloadSelectedFiles,
   title = copy.downloadSelection,
@@ -12,6 +13,9 @@ export function DownloadSelectionForm({
   return (
     <form method="get" action={action}>
       <input type="hidden" name="indices" value={JSON.stringify(indices)} />
+      {revision !== undefined && revision !== null && revision !== "" && (
+        <input type="hidden" name="revision" value={revision} />
+      )}
       <IconButton
         type="submit"
         disabled={disabled}

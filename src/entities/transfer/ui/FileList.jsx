@@ -106,14 +106,14 @@ export function FileList({
                 !disabled &&
                 !f.pending &&
                 !f.contentPending && (
-                <a
-                  className="icon-button"
-                  href={downloadPath(i)}
-                  aria-label={copy.downloadPrefix + f.name}
-                >
-                  <Icon name="download" />
-                </a>
-              )}
+                  <a
+                    className="icon-button"
+                    href={downloadPath(i)}
+                    aria-label={copy.downloadPrefix + f.name}
+                  >
+                    <Icon name="download" />
+                  </a>
+                )}
               {onRemove && (
                 <DeleteButton
                   icon="cancel"

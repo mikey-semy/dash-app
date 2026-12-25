@@ -105,7 +105,9 @@ test("owner downloads all files and members with streaming metadata, ranges and 
     .send({ oneTime: true })
     .expect(200);
   const t = service.get(id);
-  await request(app).get("/public/" + t.token + "/download").expect(401);
+  await request(app)
+    .get("/public/" + t.token + "/download")
+    .expect(401);
 
   const head = await agent
     .head("/api/transfers/" + id + "/download")
@@ -124,7 +126,10 @@ test("owner downloads all files and members with streaming metadata, ranges and 
     .expect("Accept-Ranges", "bytes")
     .expect("ETag", t.output.etag);
   const entries = unzipSync(all.body);
-  assert.deepEqual(Object.keys(entries), contents.map(([name]) => name));
+  assert.deepEqual(
+    Object.keys(entries),
+    contents.map(([name]) => name),
+  );
   for (const [name, body] of contents)
     assert.deepEqual(Buffer.from(entries[name]), body);
 
@@ -132,14 +137,8 @@ test("owner downloads all files and members with streaming metadata, ranges and 
     .get("/api/transfers/" + id + "/download")
     .set("Range", "bytes=2-5")
     .expect(206);
-  assert.equal(
-    ranged.headers["content-range"],
-    "bytes 2-5/" + t.output.size,
-  );
-  assert.deepEqual(
-    ranged.body,
-    store.objects.get(t.output.key).subarray(2, 6),
-  );
+  assert.equal(ranged.headers["content-range"], "bytes 2-5/" + t.output.size);
+  assert.deepEqual(ranged.body, store.objects.get(t.output.key).subarray(2, 6));
   await agent
     .get("/api/transfers/" + id + "/download")
     .set("Range", "bytes=999999-")
@@ -167,12 +166,14 @@ test("owner downloads all files and members with streaming metadata, ranges and 
   assert.equal(memberRange.headers["content-range"], "bytes 1-4/10");
 
   assert.equal(service.get(id).consumed, 0);
-  const locked = await request(app).get("/public/" + t.token).expect(200);
+  const locked = await request(app)
+    .get("/public/" + t.token)
+    .expect(200);
   assert.deepEqual(locked.body, { locked: true });
 });
 
 test("owner selection streams selected ZIPs, redirects one selected member and validates selections and revisions", async () => {
-  const { agent, service, store } = await setup();
+  const { app, agent, service, store } = await setup();
   const contents = [
     ["a.txt", Buffer.from("first")],
     ["b.bin", Buffer.from([1, 2, 3, 4])],
@@ -186,7 +187,11 @@ test("owner selection streams selected ZIPs, redirects one selected member and v
   for (const url of [
     "/api/transfers/" + id + "/download?revision=old",
     "/api/transfers/" + id + "/files/0/download?revision=old",
-    "/api/transfers/" + id + "/selection?indices=" + indices([0, 2]) + "&revision=old",
+    "/api/transfers/" +
+      id +
+      "/selection?indices=" +
+      indices([0, 2]) +
+      "&revision=old",
   ]) {
     const stale = await agent.get(url);
     assert.ok([409, 412].includes(stale.status), `${url}: ${stale.status}`);
@@ -197,14 +202,24 @@ test("owner selection streams selected ZIPs, redirects one selected member and v
     .expect(200);
   await agent
     .head(
-      "/api/transfers/" + id + "/selection?indices=" + indices([0, 2]) + "&revision=" + encodeURIComponent(current),
+      "/api/transfers/" +
+        id +
+        "/selection?indices=" +
+        indices([0, 2]) +
+        "&revision=" +
+        encodeURIComponent(current),
     )
     .expect(200)
     .expect("Content-Type", /application\/zip/);
 
   const selection = await agent
     .get(
-      "/api/transfers/" + id + "/selection?indices=" + indices([2, 0]) + "&revision=" + encodeURIComponent(current),
+      "/api/transfers/" +
+        id +
+        "/selection?indices=" +
+        indices([2, 0]) +
+        "&revision=" +
+        encodeURIComponent(current),
     )
     .buffer(true)
     .parse(parseBinary)
@@ -225,6 +240,34 @@ test("owner selection streams selected ZIPs, redirects one selected member and v
   );
   const original = await agent.get(redirect.headers.location).expect(200);
   assert.deepEqual(original.body, contents[1][1]);
+  const revisionRedirect = await agent
+    .get(
+      "/api/transfers/" +
+        id +
+        "/selection?indices=" +
+        indices([1]) +
+        "&revision=" +
+        encodeURIComponent(current),
+    )
+    .expect(303);
+  assert.equal(
+    revisionRedirect.headers.location,
+    "/api/transfers/" +
+      id +
+      "/files/1/download?revision=" +
+      encodeURIComponent(current),
+  );
+  const revisionOriginal = await agent
+    .get(revisionRedirect.headers.location)
+    .expect(200);
+  assert.deepEqual(revisionOriginal.body, contents[1][1]);
+  const publicRedirect = await request(app)
+    .get("/public/" + t.token + "/selection?indices=" + indices([1]))
+    .expect(303);
+  assert.equal(
+    publicRedirect.headers.location,
+    "/public/" + t.token + "/files/1/download",
+  );
 
   for (const query of [
     "",
@@ -248,6 +291,37 @@ test("owner selection streams selected ZIPs, redirects one selected member and v
   await agent.get("/api/transfers/" + id + "/files/x/download").expect(404);
 });
 
+test("private media previews inline while owner and public file downloads stay attachments", async () => {
+  const { app, agent, service, store } = await setup();
+  const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+  const id = await upload(service, store, [["photo.png", image]]);
+  const t = service.get(id);
+  const preview = await agent
+    .get("/api/transfers/" + id + "/media/0")
+    .expect(200)
+    .expect("Content-Type", /image\/png/)
+    .expect("Content-Disposition", /^inline;/)
+    .expect("Content-Security-Policy", /default-src 'none'/);
+  assert.deepEqual(preview.body, image);
+  const mediaDownload = await agent
+    .get("/api/transfers/" + id + "/media/0?download=1")
+    .expect(200)
+    .expect("Content-Type", /application\/octet-stream/)
+    .expect("Content-Disposition", /^attachment;/);
+  assert.deepEqual(mediaDownload.body, image);
+  const memberDownload = await agent
+    .get("/api/transfers/" + id + "/files/0/download")
+    .expect(200)
+    .expect("Content-Type", /application\/octet-stream/)
+    .expect("Content-Disposition", /^attachment;/);
+  assert.deepEqual(memberDownload.body, image);
+  const publicDownload = await request(app)
+    .get("/public/" + t.token + "/files/0/download?revision=stale")
+    .expect(200)
+    .expect("Content-Disposition", /^attachment;/);
+  assert.deepEqual(publicDownload.body, image);
+});
+
 test("owner downloads reject unavailable, empty, expired and parent transfers and leave one-time public behavior intact", async () => {
   const { app, db, agent, service, store } = await setup();
   const id = await upload(service, store, [
@@ -265,13 +339,22 @@ test("owner downloads reject unavailable, empty, expired and parent transfers an
     .get("/api/transfers/" + id + "/selection?indices=%5B0%5D")
     .expect(303);
   assert.equal(service.get(id).consumed, 0);
-  await request(app).get("/public/" + service.get(id).token).expect(200);
+  await request(app)
+    .get("/public/" + service.get(id).token)
+    .expect(200);
 
-  db.prepare("UPDATE transfers SET expires=? WHERE id=?").run(Date.now() - 1, id);
+  db.prepare("UPDATE transfers SET expires=? WHERE id=?").run(
+    Date.now() - 1,
+    id,
+  );
   for (const url of urls) await agent.get(url).expect(404);
-  await request(app).get("/public/" + service.get(id).token).expect(404);
+  await request(app)
+    .get("/public/" + service.get(id).token)
+    .expect(404);
 
-  db.prepare("UPDATE transfers SET expires=NULL, state='empty' WHERE id=?").run(id);
+  db.prepare("UPDATE transfers SET expires=NULL, state='empty' WHERE id=?").run(
+    id,
+  );
   for (const url of urls) await agent.get(url).expect(404);
   db.prepare("UPDATE transfers SET state='queued' WHERE id=?").run(id);
   for (const url of urls) await agent.get(url).expect(404);
@@ -305,7 +388,11 @@ test("owner downloads reject unavailable, empty, expired and parent transfers an
   const token = service.get(oneTime).token;
   await agent.get("/api/transfers/" + oneTime + "/download").expect(200);
   assert.equal(service.get(oneTime).consumed, 0);
-  await request(app).get("/public/" + token + "/download").expect(200);
+  await request(app)
+    .get("/public/" + token + "/download")
+    .expect(200);
   assert.equal(service.get(oneTime).consumed, 1);
-  await request(app).get("/public/" + token + "/download").expect(404);
+  await request(app)
+    .get("/public/" + token + "/download")
+    .expect(404);
 });

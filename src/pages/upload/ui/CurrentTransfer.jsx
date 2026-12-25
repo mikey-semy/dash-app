@@ -116,6 +116,7 @@ export function CurrentTransferDetails({
             selectDisabled={renaming}
             downloadAllPath={downloads?.all}
             selectionAction={downloads?.selection}
+            selectionRevision={downloads?.revision}
             downloadDisabled={renaming}
           />
         )}

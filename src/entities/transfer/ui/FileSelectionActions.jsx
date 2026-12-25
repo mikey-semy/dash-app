@@ -14,6 +14,7 @@ export function FileSelectionActions({
   confirmationKey,
   downloadAllPath,
   selectionAction,
+  selectionRevision,
   downloadDisabled = false,
 }) {
   return (
@@ -43,6 +44,7 @@ export function FileSelectionActions({
         <DownloadSelectionForm
           action={selectionAction}
           indices={[...selection]}
+          revision={selectionRevision}
           disabled={downloadDisabled || !selection.size}
         />
       )}

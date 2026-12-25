@@ -4,8 +4,16 @@ import { unzipSync } from "fflate";
 
 const binary = Buffer.from([0, 1, 2, 255]);
 const files = [
-  { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes") },
-  { name: "selected.txt", mimeType: "text/plain", buffer: Buffer.from("selected") },
+  {
+    name: "notes.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Notes"),
+  },
+  {
+    name: "selected.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("selected"),
+  },
   {
     name: "binary.bin",
     mimeType: "application/octet-stream",
@@ -83,6 +91,10 @@ test("current details preview files and download all, selected or one file throu
     "action",
     `/api/transfers/${record.id}/selection?revision=${revision}`,
   );
+  await expect(details.locator('form input[name="revision"]')).toHaveAttribute(
+    "value",
+    record.revision,
+  );
 
   const archive = await downloadAndRead(page, () => all.click());
   expect(archive.name).toMatch(/^files-.*\.zip$/);
@@ -157,6 +169,9 @@ test("expanded history downloads all, selected and individual files while keepin
   await row.locator(".history-toggle").click();
   const information = row.locator(".history-information");
   await expect(information).toBeVisible();
+  await expect(
+    information.locator('form input[name="revision"]'),
+  ).toHaveAttribute("value", record.revision);
 
   await information
     .getByRole("button", { name: "Preview notes.md", exact: true })
@@ -265,6 +280,10 @@ test("current and history selections reset on revision and hide downloads for pe
   ).toHaveAttribute(
     "href",
     "/api/transfers/owner-selection/download?revision=r2",
+  );
+  await expect(details.locator('form input[name="revision"]')).toHaveAttribute(
+    "value",
+    "r2",
   );
 
   await page.unroute("**/api/transfers");

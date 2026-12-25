@@ -9,6 +9,7 @@ export function ownerTransferPaths(transfer) {
   const base = ownerBase(transfer.id);
   const revision = transfer.revision;
   return {
+    revision,
     all: withRevision(base + "/download", revision),
     file: (index) =>
       withRevision(
@@ -29,8 +30,7 @@ export function publicTransferPaths(token) {
   const base = publicBase(token);
   return {
     download: base + "/download",
-    file: (index) =>
-      base + "/files/" + encodeURIComponent(index) + "/download",
+    file: (index) => base + "/files/" + encodeURIComponent(index) + "/download",
     selection: base + "/selection",
   };
 }

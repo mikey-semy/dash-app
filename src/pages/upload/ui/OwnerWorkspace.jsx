@@ -15,10 +15,7 @@ import { ErrorNotice, connectionError } from "#src/shared/ui/Errors.jsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const FolderUpload = lazy(() => import("#src/features/upload-files/review.js"));
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import {
-  Expiry,
-  ownerTransferPaths,
-} from "#src/entities/transfer/index.js";
+import { Expiry, ownerTransferPaths } from "#src/entities/transfer/index.js";
 const TextComposer = lazy(() => import("#src/features/compose-text/index.js"));
 const MediaViewer = lazy(() => import("#src/widgets/file-viewer/media.js"));
 const TransferSettings = lazy(
@@ -357,9 +354,7 @@ export function OwnerView(p) {
                 ...viewing.record,
                 ...viewing.record.files[viewing.index],
               }}
-              source={
-                viewingPaths.media(viewing.index)
-              }
+              source={viewingPaths.media(viewing.index)}
               download={viewingPaths.mediaDownload(viewing.index)}
               shareUrl={viewing.record.shareUrl || viewing.record.url}
               onClose={() => setViewing(null)}
@@ -376,9 +371,7 @@ export function OwnerView(p) {
                 name: viewing.record.files[viewing.index].name,
                 etag: `"${viewing.record.revision}"`,
               }}
-              rawPath={
-                viewingPaths.text(viewing.index)
-              }
+              rawPath={viewingPaths.text(viewing.index)}
               downloadPath={viewingPaths.textDownload(viewing.index)}
               onClose={() => setViewing(null)}
               onUnavailable={() => {

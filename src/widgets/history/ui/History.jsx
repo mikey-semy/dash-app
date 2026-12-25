@@ -217,6 +217,7 @@ function HistoryItem({
               }}
               downloadAllPath={downloads?.all}
               selectionAction={downloads?.selection}
+              selectionRevision={downloads?.revision}
               downloadDisabled={!!busy}
             />
           )}

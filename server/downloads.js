@@ -57,17 +57,18 @@ export function registerDownloads(
       throw Object.assign(new Error(message), { status: 409 });
   };
   const download = async (req, res, ownerDownload = false) => {
+    const owner = ownerDownload === true;
     const raw = req.path.startsWith("/raw/"),
       privateFile = req.path.startsWith("/api/"),
       preview =
         req.path.startsWith("/preview/") ||
-        (privateFile && !ownerDownload && req.query.download !== "1");
+        (privateFile && !owner && req.query.download !== "1");
     if (!["GET", "HEAD"].includes(req.method))
       return raw
         ? res.status(405).type("text/plain").send("Method Not Allowed")
         : res.sendStatus(405);
     const t = privateFile ? ownerTransfer(req) : transfer(req);
-    if (ownerDownload) checkRevision(req, t);
+    if (owner) checkRevision(req, t);
     if (!privateFile && !allowed(req, t))
       return raw
         ? res.status(401).type("text/plain").send(copy.transferPasswordRequired)
@@ -223,7 +224,10 @@ export function registerDownloads(
           : "/public/" + req.params.token) +
           "/files/" +
           indices[0] +
-          "/download",
+          "/download" +
+          (owner && req.query.revision !== undefined
+            ? "?revision=" + encodeURIComponent(req.query.revision)
+            : ""),
       );
     if (!owner) claimDownload(t, res);
     const zip = new ZipArchive({ store: true, forceZip64: true });
@@ -294,7 +298,7 @@ export function registerDownloads(
       "/preview/:token",
       "/preview/:token/:index",
     ],
-    download,
+    (req, res) => download(req, res),
   );
   app.all("/api/transfers/:id/download", requireOwner, (req, res) =>
     download(req, res, true),
@@ -304,5 +308,7 @@ export function registerDownloads(
     requireOwner,
     (req, res) => download(req, res, true),
   );
-  app.all("/api/transfers/:id/media/:index", requireOwner, download);
+  app.all("/api/transfers/:id/media/:index", requireOwner, (req, res) =>
+    download(req, res),
+  );
 }

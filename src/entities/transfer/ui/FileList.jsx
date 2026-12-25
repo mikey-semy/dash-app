@@ -100,15 +100,19 @@ export function FileList({
                   <Icon name="edit" />
                 </IconButton>
               )}
-              {downloadPath && !f.name.endsWith("/") && (
-                <a
-                  className="icon-button"
-                  href={downloadPath(i)}
-                  aria-label={copy.downloadPrefix + f.name}
-                >
-                  <Icon name="download" />
-                </a>
-              )}
+              {downloadPath &&
+                !disabled &&
+                !f.name.endsWith("/") &&
+                !f.pending &&
+                !f.contentPending && (
+                  <a
+                    className="icon-button"
+                    href={downloadPath(i)}
+                    aria-label={copy.downloadPrefix + f.name}
+                  >
+                    <Icon name="download" />
+                  </a>
+                )}
               {onRemove && (
                 <DeleteButton
                   icon="cancel"

@@ -396,3 +396,38 @@ test("owner downloads reject unavailable, empty, expired and parent transfers an
     .get("/public/" + token + "/download")
     .expect(404);
 });
+
+test("owner viewer URLs reject an old revision after an earlier member is removed", async () => {
+  const { agent, service, store } = await setup();
+  const oldImage = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+  const newImage = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 2]);
+  const id = await upload(service, store, [
+    ["remove.txt", Buffer.from("remove")],
+    ["old.txt", Buffer.from("old text")],
+    ["new.txt", Buffer.from("new text")],
+    ["old.png", oldImage],
+    ["new.png", newImage],
+  ]);
+  const before = revision(service.get(id));
+  service.removeFiles(id, [0], before);
+  await service.tick();
+  const after = revision(service.get(id));
+  assert.notEqual(before, after);
+  const base = "/api/transfers/" + id;
+  for (const path of [
+    "/text/1",
+    "/media/3",
+    "/media/3?download=1",
+    "/text/1?download=1",
+  ]) {
+    const separator = path.includes("?") ? "&" : "?";
+    await agent
+      .get(base + path + separator + "revision=" + encodeURIComponent(before))
+      .expect(409);
+  }
+  const current = "?revision=" + encodeURIComponent(after);
+  const text = await agent.get(base + "/text/1" + current).expect(200);
+  assert.equal(text.text, "new text");
+  const media = await agent.get(base + "/media/3" + current).expect(200);
+  assert.deepEqual(media.body, newImage);
+});

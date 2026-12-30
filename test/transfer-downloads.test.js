@@ -69,3 +69,15 @@ test("downloads require a ready unexpired non-empty transfer without pending cha
     true,
   );
 });
+
+test("owner viewer uses the same checked revision and member download URL", () => {
+  const paths = ownerTransferPaths({ id: "transfer/id", revision: "rev+/=" });
+  assert.equal(
+    paths.media(3),
+    "/api/transfers/transfer%2Fid/media/3?revision=rev%2B%2F%3D",
+  );
+  assert.equal(
+    paths.text(1),
+    "/api/transfers/transfer%2Fid/text/1?revision=rev%2B%2F%3D",
+  );
+});

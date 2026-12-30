@@ -355,7 +355,7 @@ export function OwnerView(p) {
                 ...viewing.record.files[viewing.index],
               }}
               source={viewingPaths.media(viewing.index)}
-              download={viewingPaths.mediaDownload(viewing.index)}
+              download={viewingPaths.file(viewing.index)}
               shareUrl={viewing.record.shareUrl || viewing.record.url}
               onClose={() => setViewing(null)}
             />
@@ -372,7 +372,7 @@ export function OwnerView(p) {
                 etag: `"${viewing.record.revision}"`,
               }}
               rawPath={viewingPaths.text(viewing.index)}
-              downloadPath={viewingPaths.textDownload(viewing.index)}
+              downloadPath={viewingPaths.file(viewing.index)}
               onClose={() => setViewing(null)}
               onUnavailable={() => {
                 setViewing(null);

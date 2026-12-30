@@ -4,7 +4,7 @@ import { Transform } from "node:stream";
 import { ZipArchive } from "archiver";
 import { copy } from "#common/copy.js";
 import { MAX_FILES } from "#common/config.js";
-import { range, archiveName, revision } from "./core.js";
+import { range, archiveName, assertRevision } from "./core.js";
 import { mediaType } from "./media.js";
 import { archiveTextObject } from "./archive-text.js";
 import { fileTextCandidate, textCandidate } from "./text.js";
@@ -52,10 +52,6 @@ export function registerDownloads(
       });
     return t;
   };
-  const checkRevision = (req, t, message = copy.transferChanged) => {
-    if (req.query.revision !== undefined && req.query.revision !== revision(t))
-      throw Object.assign(new Error(message), { status: 409 });
-  };
   const download = async (req, res, ownerDownload = false) => {
     const owner = ownerDownload === true;
     const raw = req.path.startsWith("/raw/"),
@@ -68,7 +64,7 @@ export function registerDownloads(
         ? res.status(405).type("text/plain").send("Method Not Allowed")
         : res.sendStatus(405);
     const t = privateFile ? ownerTransfer(req) : transfer(req);
-    if (owner) checkRevision(req, t);
+    if (privateFile) assertRevision(t, req.query.revision);
     if (!privateFile && !allowed(req, t))
       return raw
         ? res.status(401).type("text/plain").send(copy.transferPasswordRequired)
@@ -201,7 +197,7 @@ export function registerDownloads(
     let t;
     if (owner) {
       t = ownerTransfer(req);
-      checkRevision(req, t, copy.fileSelectionStale);
+      assertRevision(t, req.query.revision, copy.fileSelectionStale);
       if (!t.output?.key)
         return res.status(409).json({ error: copy.thisTransferHasNoFilesYet });
     } else {

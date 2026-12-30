@@ -62,9 +62,30 @@ test("current details preview files and download all, selected or one file throu
   await details
     .getByRole("button", { name: "Preview notes.md", exact: true })
     .click();
+  const textViewer = page.getByRole("dialog", {
+    name: "Text preview",
+    exact: true,
+  });
+  await expect(textViewer).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Text preview", exact: true }),
-  ).toBeVisible();
+    textViewer.getByRole("link", { name: "Raw", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    `/api/transfers/${record.id}/text/0?revision=${revision}`,
+  );
+  const viewerDownload = textViewer.getByRole("link", {
+    name: "DOWNLOAD",
+    exact: true,
+  });
+  await expect(viewerDownload).toHaveAttribute(
+    "href",
+    `/api/transfers/${record.id}/files/0/download?revision=${revision}`,
+  );
+  const viewerOriginal = await downloadAndRead(page, () =>
+    viewerDownload.click(),
+  );
+  expect(viewerOriginal.name).toBe("notes.md");
+  expect(viewerOriginal.bytes.toString()).toBe("# Notes");
   await page
     .getByRole("button", { name: "Close preview", exact: true })
     .click();
@@ -446,4 +467,49 @@ test("current details hide download actions while changes are pending", async ({
   await expect(
     details.getByRole("link", { name: "Download all files", exact: true }),
   ).toHaveCount(0);
+});
+
+test("owner image preview carries the revision and downloads the original member", async ({
+  page,
+}) => {
+  await login(page);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/x2sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "photo.png", mimeType: "image/png", buffer: png },
+    { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("note") },
+  ]);
+  await expect(page.locator(".share-ready")).toBeVisible();
+  const record = await page.evaluate(
+    async () => (await (await fetch("/api/transfers")).json())[0],
+  );
+  await page
+    .getByRole("button", { name: "Transfer details", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Preview photo.png", exact: true })
+    .click();
+  const viewer = page.getByRole("dialog", {
+    name: "File preview",
+    exact: true,
+  });
+  await expect(viewer).toBeVisible();
+  const revision = encodeURIComponent(record.revision);
+  const src = await viewer.locator("img").getAttribute("src");
+  const url = new URL(src, page.url());
+  expect(url.pathname).toBe(`/api/transfers/${record.id}/media/0`);
+  expect(url.searchParams.get("revision")).toBe(record.revision);
+  const download = viewer.getByRole("link", {
+    name: "Download file",
+    exact: true,
+  });
+  await expect(download).toHaveAttribute(
+    "href",
+    `/api/transfers/${record.id}/files/0/download?revision=${revision}`,
+  );
+  const result = await downloadAndRead(page, () => download.click());
+  expect(result.name).toBe("photo.png");
+  expect(result.bytes).toEqual(png);
 });

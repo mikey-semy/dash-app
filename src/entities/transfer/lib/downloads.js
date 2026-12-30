@@ -17,12 +17,10 @@ export function ownerTransferPaths(transfer) {
         revision,
       ),
     selection: withRevision(base + "/selection", revision),
-    media: (index) => base + "/media/" + encodeURIComponent(index),
-    mediaDownload: (index) =>
-      base + "/media/" + encodeURIComponent(index) + "?download=1",
-    text: (index) => base + "/text/" + encodeURIComponent(index),
-    textDownload: (index) =>
-      base + "/text/" + encodeURIComponent(index) + "?download=1",
+    media: (index) =>
+      withRevision(base + "/media/" + encodeURIComponent(index), revision),
+    text: (index) =>
+      withRevision(base + "/text/" + encodeURIComponent(index), revision),
   };
 }
 

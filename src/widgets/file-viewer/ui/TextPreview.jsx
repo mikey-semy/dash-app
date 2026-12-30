@@ -68,7 +68,11 @@ export default function TextPreview({
         if (!response.ok) {
           console.error("[app] text preview", response.status, rawPath);
           if (response.status === 404) onUnavailable();
-          else if (response.status === 412 || response.status === 401)
+          else if (
+            response.status === 409 ||
+            response.status === 412 ||
+            response.status === 401
+          )
             onUnavailable(true);
           else if (active) {
             setSource(false);

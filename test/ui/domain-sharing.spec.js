@@ -26,11 +26,15 @@ test("owner shares the verified domain while Markdown links still use the DU tok
   });
   await page.route("**/api/session", (r) => r.fulfill({ json: { ok: true } }));
   await page.route("**/api/transfers", (r) => r.fulfill({ json: [record()] }));
-  await page.route("**/api/transfers/site/text/0", (r) =>
-    r.fulfill({
-      body: "# Hello\n\n[Next](docs/next.md)",
-      contentType: "text/plain",
-    }),
+  await page.route(
+    (url) =>
+      url.pathname === "/api/transfers/site/text/0" &&
+      url.searchParams.get("revision") === "r",
+    (r) =>
+      r.fulfill({
+        body: "# Hello\n\n[Next](docs/next.md)",
+        contentType: "text/plain",
+      }),
   );
   const history = async () => {
     await page.goto("/");

@@ -19,11 +19,15 @@ async function fixtures(page) {
   await page.route("**/api/transfers", (route) =>
     route.fulfill({ json: records }),
   );
-  await page.route("**/api/transfers/*/text/0", (route) =>
-    route.fulfill({
-      body: "# Notes\n\nHello",
-      contentType: "text/plain",
-    }),
+  await page.route(
+    (url) =>
+      /^\/api\/transfers\/fixture\d+\/text\/0$/.test(url.pathname) &&
+      url.searchParams.get("revision") === "r1",
+    (route) =>
+      route.fulfill({
+        body: "# Notes\n\nHello",
+        contentType: "text/plain",
+      }),
   );
   await page.goto("/history");
 }

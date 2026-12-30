@@ -5,7 +5,7 @@ import {
   RETENTION_SECONDS,
   PIN_PATTERN,
 } from "#common/config.js";
-import { hash, revision } from "./core.js";
+import { hash, revision, assertRevision } from "./core.js";
 import { mediaType } from "./media.js";
 import { fileTextCandidate, textCandidate } from "./text.js";
 import { siteEntry, sitePublished } from "./site-policy.js";
@@ -346,6 +346,7 @@ export function createOwnerApi({
         throw Object.assign(new Error(copy.transferUnavailable), {
           status: 404,
         });
+      assertRevision(t, req.query.revision);
       if (
         index !== undefined &&
         (!/^\d+$/.test(req.params.index) ||

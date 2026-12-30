@@ -20,6 +20,12 @@ export const revision = (t) =>
   createHash("sha256")
     .update(t.output?.key || "empty")
     .digest("base64url");
+// Older clients may omit the revision. If supplied, it must match the
+// exact file composition, including for previews and attachment links.
+export function assertRevision(t, expected, message = copy.transferChanged) {
+  if (expected !== undefined && expected !== revision(t))
+    throw Object.assign(new Error(message), { status: 409 });
+}
 export const token = () => randomBytes(32).toString("base64url");
 const alphabet =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";

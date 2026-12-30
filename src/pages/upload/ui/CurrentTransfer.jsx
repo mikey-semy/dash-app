@@ -3,8 +3,14 @@ import { copy } from "#common/copy.js";
 import { AnimatedDetails } from "#src/shared/ui/Disclosure.jsx";
 import EditableName from "#src/shared/ui/EditableName.jsx";
 import { Icon } from "#src/shared/ui/Icons.jsx";
-import { FileList } from "#src/entities/transfer/index.js";
+import {
+  downloadAvailable,
+  FileList,
+  FileSelectionActions,
+  ownerTransferPaths,
+} from "#src/entities/transfer/index.js";
 import { bytes, date } from "#src/shared/lib/format.js";
+import { useSelection } from "#src/shared/lib/useSelection.js";
 import {
   TransferActions as Share,
   TransferUpdateStatus,
@@ -57,6 +63,19 @@ export function CurrentTransferDetails({
   uploadId,
 }) {
   const details = useRef();
+  const signature = JSON.stringify([
+    transfer.id,
+    transfer.revision,
+    transfer.files,
+  ]);
+  const { selection, toggle, toggleAll, allSelected } = useSelection({
+    keys: transfer.files.map((file, index) => index),
+    resetKey: signature,
+  });
+  const downloads =
+    !renaming && downloadAvailable(transfer)
+      ? ownerTransferPaths(transfer)
+      : null;
   useEffect(() => {
     if (uploadId) details.current.open = true;
   }, [uploadId]);
@@ -88,8 +107,24 @@ export function CurrentTransferDetails({
       }
     >
       <div className="transfer-information">
+        {transfer.files.length > 0 && (
+          <FileSelectionActions
+            filesCount={transfer.files.length}
+            selection={selection}
+            allSelected={allSelected}
+            onToggleAll={toggleAll}
+            selectDisabled={renaming}
+            downloadAllPath={downloads?.all}
+            selectionAction={downloads?.selection}
+            selectionRevision={downloads?.revision}
+            downloadDisabled={renaming}
+          />
+        )}
         <FileList
           files={transfer.files}
+          selection={selection}
+          onToggle={toggle}
+          downloadPath={downloads?.file}
           onEdit={(index) => onEdit(transfer, index)}
           editBusy={editBusy}
           onRemove={(index) => onRemoveFiles(transfer, [index])}
